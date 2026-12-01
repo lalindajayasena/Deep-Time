@@ -97,6 +97,7 @@ h2.cl{cursor:pointer;scroll-margin-top:12px}h2.cl::after{content:" ▾";color:va
 .rep{margin:2px 0 0 20px;border-left:2px solid var(--line);padding-left:10px}
 .rh{display:flex;align-items:center;justify-content:space-between;font:12px system-ui,sans-serif;color:var(--mu);margin-bottom:4px}.rh b{color:var(--ac)}.rh button{background:none;border:0;color:var(--mu);font-size:14px;padding:2px 8px}
 .vx{flex:none;width:40px;background:none;border:1px solid var(--line);border-radius:12px;color:var(--mu);font-size:16px}
+.meframe{width:100%;height:76vh;border:1px solid var(--line);border-radius:10px;background:#0b1320;margin:8px 0}
 </style></head><body><div id="w1"></div><div id="w2"></div><div id="dim"></div><div id="app"></div>
 <div id="sb"><button class="e" onclick="toTop()" aria-label="Go to top">▲</button><div id="st"><div id="sh" aria-label="Drag to scroll">⇅</div></div><button class="e" onclick="toBottom()" aria-label="Go to bottom">▼</button></div><div id="sbub"></div><button id="ctb" onclick="openContents()">☰ Contents</button><div id="vsheet" onclick="if(event.target===this)vClose()"></div><div id="toast"></div><div id="lb" onclick="if(event.target===this)lbClose()"></div><div id="sheet" onclick="if(event.target===this)closeSheet()"></div>
 <nav id="nav"></nav>
@@ -577,19 +578,23 @@ if(mode==="e"){const f=findRep(v.r,rid);if(f){f.o.s=s||f.o.s;f.o.t=t}}
 else{const o={id:"r"+Date.now()+Math.floor(Math.random()*1e4),s:s||"Reply",t,d:new Date().toLocaleDateString()};if(mode==="n"){const f=findRep(v.r,rid);if(f){(f.o.r=f.o.r||[]).push(o);EXP["rp_"+rid]=true}}else{v.r.push(o);EXP["rp_"+vid]=true}}
 save();vClose();render()}
 function rDel(vid,rid){const v=D.vid.find(x=>x.id===vid);if(!v)return;const f=findRep(v.r||[],rid);if(!f)return;if(!confirm((f.o.r&&f.o.r.length)?"Delete this reply and the replies under it?":"Delete this reply?"))return;f.a.splice(f.i,1);save();render()}
+const ME_URL="https://lalindajayasena.github.io/Moving-Earth/";
+function meHTML(){const a=V.age||0,u=ME_URL+"?age="+a;return `<button class="back" onclick="go('home')">‹ Home</button><h1>Moving Earth</h1><p class="sub">Slide to move the continents back in time. Maps you saved in Moving Earth work offline.</p><iframe class="meframe" src="${u}" title="Moving Earth"></iframe><div><a class="btn g" style="text-decoration:none;display:inline-block" href="${u}" target="_blank" rel="noopener">Open full screen</a></div>`}
+function meCard(){return `<div class="card tap" onclick="go('me')"><h3>🌍 Moving Earth</h3><p class="sub">Slide through 540 million years and watch the continents move. See the period, animals, plants and mass extinctions.</p></div>`}
+function meLessonCard(){const A=[["Cambrian",520],["Permian",280],["Jurassic",170],["Cretaceous",100],["Today",0]];return `<div class="card"><h3>🌍 Where were the continents?</h3><p class="sub">Open Moving Earth at a chosen time.</p>${A.map(x=>`<button class="btn g" onclick="go('me',{age:${x[1]}})">${x[0]}</button>`).join("")}</div>`}
 function view(){
 const t=V.t;
-if(t==="wp")return wpHTML();if(t==="sl")return slHTML();if(t==="vl")return vlHTML();if(t==="bk")return bkHTML();if(t==="plan")return planHTML();
+if(t==="wp")return wpHTML();if(t==="sl")return slHTML();if(t==="vl")return vlHTML();if(t==="bk")return bkHTML();if(t==="plan")return planHTML();if(t==="me")return meHTML();
 if(t==="home"){const s=score("fossil1");return `<h1>DEEP TIME</h1><p class="sub">Paleontology &amp; Evolutionary Biology Academy</p>
 <div class="card tap" onclick="go('lesson',{id:'fossil1'})"><div class="tag">CONTINUE · YEAR 1 · INTRODUCTION TO PALEONTOLOGY</div><h3>What is a fossil?</h3><div class="tag">${D.done.fossil1?"Completed":"Not completed"} · Quiz ${s.c}/${s.t}</div></div>
 <div class="card"><h3>Your progress</h3><div class="bar"><i style="width:${doneN()/total()*100}%"></i></div><div class="tag">${doneN()} of ${total()} lessons ready are complete · ${D.notes.length} notes</div></div>
-${vFoldersHome()}${ldjCard()}<div class="card tap" onclick="go('bk')"><h3>Save my progress</h3><p class="sub">Backup file and Google Drive sync. Last backup: ${D.lastBk?new Date(D.lastBk).toLocaleDateString():"never"}.</p></div><div class="card tap" onclick="go('sl')"><h3>Sri Lankan Paleontology</h3><p class="sub">Documented findings, interpretations and open questions, with real references.</p></div>${videosHTML("home")}
+${vFoldersHome()}${ldjCard()}${meCard()}<div class="card tap" onclick="go('bk')"><h3>Save my progress</h3><p class="sub">Backup file and Google Drive sync. Last backup: ${D.lastBk?new Date(D.lastBk).toLocaleDateString():"never"}.</p></div><div class="card tap" onclick="go('sl')"><h3>Sri Lankan Paleontology</h3><p class="sub">Documented findings, interpretations and open questions, with real references.</p></div>${videosHTML("home")}
 <h2>Coming in later phases</h2><p class="sub">Geological timeline · Fossil encyclopedia · Examinations · Research library · Sri Lankan paleontology · Laboratory</p>`}
 if(t==="uni")return `<h1>University</h1><p class="sub">A proposed self-study curriculum, not an accredited degree.</p>`+YEARS.map((y,yi)=>`<h2>${y.n}</h2>`+y.m.map((m,mi)=>{const L=MODLESSONS[yi+"-"+mi]||[];return `<div class="card tap row" onclick="go('mod',{y:${yi},m:${mi}})"><div><h3>${m}</h3><div class="tag">${L.length?L.length+" lesson ready":"Lessons planned"}</div></div><span>›</span></div>`}).join("")).join("");
 if(t==="mod"){const m=YEARS[V.y].m[V.m],L=MODLESSONS[V.y+"-"+V.m]||[];return `<button class="back" onclick="go('uni')">‹ University</button><h1>${m}</h1><p class="sub">${YEARS[V.y].n}</p>`+(L.length?modList(L):`<div class="card">Lessons for this module are planned for a later build.</div>`)}
 if(t==="lesson"){const L=LESSONS[V.id],a=D.ans[V.id]||{},s=score(V.id);
 return `<button class="back" onclick="go('mod',{y:0,m:0})">‹ Back</button><h1>${L.title}</h1><p class="sub">Year 1 · Introduction to Paleontology</p>
-<div class="warn">Draft written by AI. Check important facts against the references and your tutor before relying on them.</div>${videosHTML(V.id)}${mediaHTML(V.id)}
+<div class="warn">Draft written by AI. Check important facts against the references and your tutor before relying on them.</div>${videosHTML(V.id)}${mediaHTML(V.id)}${meLessonCard()}
 <h2>Learning objectives</h2><ul>${L.obj.map(o=>`<li>${o}</li>`).join("")}</ul>`+
 L.sec.map(x=>`<h2>${x[0]}</h2>`+x[1].map(p=>p[0]==="<"?p:`<p>${p}</p>`).join("")).join("")+
 `<h2>Important terminology</h2><dl>${L.terms.map(t=>`<dt>${t[0]}</dt><dd>${t[1]}</dd>`).join("")}</dl>
@@ -607,7 +612,7 @@ if(t==="prog"){const sc=Object.keys(LESSONS).map(i=>[i,score(i)]),weak=sc.filter
 ${mistakesHTML()}<div class="card"><h3>Curriculum</h3><div class="tag">4 years · 38 modules planned</div></div>`}
 }
 function render(){document.getElementById("app").innerHTML=view();if(V.t==="wp")fillThumbs();if(V.t==="bk")gsiLoad().catch(()=>{});enhance();
-const m={home:"home",uni:"uni",mod:"uni",lesson:"uni",notes:"notes",prog:"prog",wp:"wp",sl:"home",bk:"home",vl:"home",plan:"uni"}[V.t];
+const m={home:"home",uni:"uni",mod:"uni",lesson:"uni",notes:"notes",prog:"prog",wp:"wp",sl:"home",bk:"home",vl:"home",plan:"uni",me:"home"}[V.t];
 document.getElementById("nav").innerHTML=[["home","🏛️","Home"],["uni","🎓","University"],["notes","📓","Notebook"],["prog","📊","Progress"],["wp","🎨","Style"]].map(b=>`<button class="${m===b[0]?"on":""}" onclick="go('${b[0]}')"><span>${b[1]}</span>${b[2]}</button>`).join("")}
 render();
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEventListener("load",()=>{try{navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}})}
