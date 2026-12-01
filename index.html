@@ -177,7 +177,38 @@ D.done=D.done||{};D.ans=D.ans||{};D.notes=D.notes||[];
 const save=()=>{try{localStorage.setItem("dt1",JSON.stringify(D))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let V={t:"home"};
-const go=(t,x)=>{V=Object.assign({t},x||{});render();scrollTo(0,0)};
+/* ---- Phone Back button: step back page by page, close pop-ups first, leave the app only from Home ---- */
+let HS=[Object.assign({},V)],HI=0,SC={},OV=[],OVT=0,PEND=false,QUE=[],NB=0;
+try{history.replaceState({i:0},"")}catch(e){}
+const sameV=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function qrun(){PEND=false;const q=QUE;QUE=[];q.forEach(f=>{try{f()}catch(e){}});flushBack()}
+function hgo(n){PEND=true;history.go(n);setTimeout(()=>{if(PEND)qrun()},700)}
+function flushBack(){if(NB>0&&!PEND){const n=NB;NB=0;hgo(-n)}}
+function ovPush(f){const t=++OVT;OV.push({t,f});const p=()=>history.pushState({i:HI,ov:t},"");if(PEND)QUE.push(p);else p();return t}
+function ovClose(t){const k=OV.findIndex(x=>x.t===t);if(k<0)return;const top=k===OV.length-1;OV.splice(k,1);if(top){NB++;setTimeout(flushBack,0)}}
+const isShown=id=>{const e=document.getElementById(id);return !!e&&!!e.style.display&&e.style.display!=="none"};
+const TR=[
+{tok:0,open:()=>isShown("vsheet"),hide:()=>{document.getElementById("vsheet").style.display="none"}},
+{tok:0,open:()=>isShown("sheet"),hide:()=>{document.getElementById("sheet").style.display="none"}},
+{tok:0,open:()=>isShown("lb"),hide:()=>{document.getElementById("lb").style.display="none"}},
+{tok:0,open:()=>isShown("vpset"),hide:()=>{const e=document.getElementById("vpset");if(e)e.style.display="none"}},
+{tok:0,open:()=>!!document.getElementById("vplay"),hide:()=>{closePlayer()}}];
+function ovCheck(){TR.forEach(r=>{const o=r.open();if(o&&!r.tok){r.tok=ovPush(()=>{r.tok=0;r.hide()})}else if(!o&&r.tok){const t=r.tok;r.tok=0;ovClose(t)}})}
+const OBS=new MutationObserver(ovCheck);
+OBS.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["style"]});
+addEventListener("popstate",e=>{const s=e.state||{i:0};
+if(s.ov){const k=OV.findIndex(x=>x.t===s.ov);if(k<0){hgo(-1);return}while(OV.length>k+1){const o=OV.pop();o.f()}qrun();return}
+while(OV.length){const o=OV.pop();o.f()}
+const i=typeof s.i==="number"?s.i:0;
+if(i!==HI){SC[HI]=scrollY;HS[HI]=Object.assign({},V);HI=i;V=Object.assign({},HS[i]||{t:"home"});render();requestAnimationFrame(()=>scrollTo(0,SC[i]||0))}
+qrun()});
+const go=(t,x)=>{ovCheck();flushBack();if(PEND){QUE.push(()=>go(t,x));return}
+const nv=Object.assign({t},x||{});
+if(sameV(nv,V)){V=nv;render();scrollTo(0,0);return}
+if(HI>0){const prev=HS[HI-1];
+if(prev&&sameV(prev,nv)){hgo(-1);return}
+if(nv.t==="home"&&Object.keys(nv).length===1){let k=HI-1;while(k>=0&&HS[k].t!=="home")k--;if(k>=0){hgo(k-HI);return}}}
+SC[HI]=scrollY;HS[HI]=Object.assign({},V);HI++;HS.length=HI;HS.push(nv);history.pushState({i:HI},"");V=nv;render();scrollTo(0,0)};
 const score=id=>{const a=D.ans[id]||{},L=LESSONS[id];let c=0,n=0;L.q.forEach((q,i)=>{if(a[i]!==undefined){n++;if(a[i]===q[2])c++}});return{c,n,t:L.q.length}};
 const total=()=>Object.keys(LESSONS).length;
 const doneN=()=>Object.keys(D.done).filter(k=>D.done[k]).length;
