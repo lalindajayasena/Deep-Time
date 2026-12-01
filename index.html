@@ -115,10 +115,30 @@ h2.cl{cursor:pointer;scroll-margin-top:12px}h2.cl::after{content:" ▾";color:va
 .card.tap.row:nth-of-type(4n+4){background-color:#3a2c1c;background-image:var(--ov2),var(--art-fossil)}
 
 #vsheet{z-index:70}
-#vplay{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
+#vplay{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;overflow:hidden}
 .vp-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;background:#1c1b1a;color:var(--tx)}
 .vp-top b{font-size:15px;line-height:1.3;flex:1}
-#vplay video{width:100%;max-height:56vh;background:#000;flex:none}
+.vp-stage{position:relative;background:#000;width:100%;height:42vh;flex:none;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;--sz:18;--col:#fff;--bg:.6;--pb:7%;--fs:1}
+.vp-stage:fullscreen{width:100%;height:100%;--fs:1.35}
+.vp-stage video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+#vpsub{position:absolute;left:4%;right:4%;bottom:var(--pb);text-align:center;pointer-events:none;display:none;font-weight:600;font-size:calc(var(--sz)*1px*var(--fs));font-family:system-ui,sans-serif;line-height:1.4;white-space:pre-line}
+#vpsub span{color:var(--col);background:rgba(0,0,0,var(--bg));padding:2px 8px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:0 1px 3px #000}
+.vp-stage.cv #vpsub{bottom:calc(var(--pb) + 96px)}
+.vp-ctl{position:absolute;left:0;right:0;bottom:0;padding:20px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.88));opacity:0;pointer-events:none;transition:opacity .2s}
+.vp-stage.cv .vp-ctl{opacity:1;pointer-events:auto}
+#vpr{width:100%;margin:0;padding:0;border:0;background:none;height:26px;accent-color:var(--ac)}
+.vp-tm{display:flex;justify-content:space-between;color:#fff;font:12px system-ui,sans-serif;margin:0 2px 4px}
+.vp-btns{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.vp-btns button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:22px;min-width:44px;height:44px;font:600 14px system-ui,sans-serif;padding:0 10px}
+.vp-btns button.on,#vpp{background:var(--ac);color:#1c1b1a}
+#vpp{min-width:60px;font-size:20px}
+#vpfl{position:absolute;top:40%;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;border-radius:20px;padding:6px 16px;font:700 16px system-ui,sans-serif;display:none;pointer-events:none}
+.vp-set{position:absolute;right:6px;top:6px;bottom:6px;width:min(340px,94%);overflow:auto;background:rgba(20,19,18,.97);border:1px solid var(--ac);border-radius:12px;padding:10px;color:var(--tx);display:none;z-index:3}
+.vs-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.vs-g{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:7px 0}
+.vs-g>span{width:84px;font:12px system-ui,sans-serif;color:var(--mu)}
+.vs-g button,.vs-h button{background:#2c2a27;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:600 13px system-ui,sans-serif}
+.vs-g button.on{background:var(--ac);color:#1c1b1a;border-color:var(--ac)}
 .vp-bar{padding:6px 10px;background:#1c1b1a;display:flex;flex-wrap:wrap}
 .vp-note{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 14px);overflow:auto;flex:1;background:#1c1b1a;color:var(--tx);font-size:14px;line-height:1.45}
 .vp-rep{border-left:3px solid var(--ac);padding-left:10px;margin:8px 0}
@@ -571,7 +591,7 @@ function videosHTML(c){const L=D.vid.filter(v=>v.l===c),q=encodeURIComponent(c==
 return `<div class="card art-fish"><h3>Videos</h3><p class="sub">YouTube videos open in the YouTube app (downloaded ones play offline there). Phone videos play right here. Both keep the same notes and replies.</p>${a(YT+"feed/downloads","My downloads (offline)")}${a(YT+"feed/library","My YouTube library",1)}${a(YT+"results?search_query="+q,"Search online",1)}${L.map(v=>vItem(v,"l",c)).join("")}<div style="margin-top:10px"><button class="btn" onclick="vForm(null,'${c}','','y')">▶ YouTube link</button><button class="btn" onclick="vForm(null,'${c}','','p')">📱 Phone video</button><button class="btn g" onclick="go('vl')">Open video library</button></div></div>`}
 function vlHTML(){const f0=D.vid.filter(v=>!v.f);
 return `<button class="back" onclick="go('home')">‹ Home</button><h1>Video library</h1><p class="sub">${D.vid.length} video(s) · ${D.vf.length} folder(s). YouTube videos open in the YouTube app. Phone videos play inside Deep Time. Both keep notes and replies.</p>
-<div class="card"><button class="btn" onclick="vForm(null,'','','y')">▶ YouTube link</button><button class="btn" onclick="vForm(null,'','','p')">📱 Phone video</button><a class="btn g" style="text-decoration:none;display:inline-block" href="${YT}feed/downloads" target="_blank" rel="noopener">My downloads (offline)</a><input id="vq" placeholder="Search my videos" oninput="vSearch(this.value)"></div>
+<div class="card"><button class="btn" onclick="vForm(null,'','','y')">▶ YouTube link</button><button class="btn" onclick="vForm(null,'','','p')">📱 Phone video</button><a class="btn g" style="text-decoration:none;display:inline-block" href="${YT}feed/downloads" target="_blank" rel="noopener">My downloads (offline)</a><button class="btn g" onclick="reconnectAll()">📱 Connect all phone videos</button><input id="vq" placeholder="Search my videos" oninput="vSearch(this.value)"></div>
 <div class="card"><h3>New folder</h3><input id="fn" placeholder="Folder name (for example: Burgess Shale)"><button class="btn g" onclick="fNew()">Create folder</button></div>
 ${D.vf.map(f=>`<details class="tn vfold"${FO[f.id]===false?"":" open"} ontoggle="FO['${f.id}']=this.open"><summary>📁 ${esc(f.n)} (${D.vid.filter(v=>v.f===f.id).length})</summary>${D.vid.filter(v=>v.f===f.id).map(v=>vItem(v,"f",f.id)).join("")}<div class="fctl"><button onclick="vForm(null,'','${f.id}')">＋ Add here</button><button onclick="fRename('${f.id}')">Rename</button><button onclick="fMove('${f.id}',-1)">▲</button><button onclick="fMove('${f.id}',1)">▼</button><button onclick="fDel('${f.id}')">Delete</button></div></details>`).join("")}
 <details class="tn vfold"${FO.unsorted===false?"":" open"} ontoggle="FO.unsorted=this.open"><summary>Unsorted (${f0.length})</summary>${f0.map(v=>vItem(v,"f","")).join("")||'<p class="sub">Nothing here.</p>'}</details>`}
@@ -608,49 +628,133 @@ const ME_URL="https://lalindajayasena.github.io/Moving-Earth/";
 function meHTML(){const a=V.age||0,u=ME_URL+"?age="+a;return `<button class="back" onclick="go('home')">‹ Home</button><h1>Moving Earth</h1><p class="sub">Slide to move the continents back in time. Maps you saved in Moving Earth work offline.</p><iframe class="meframe" src="${u}" title="Moving Earth"></iframe><div><a class="btn g" style="text-decoration:none;display:inline-block" href="${u}" target="_blank" rel="noopener">Open full screen</a></div>`}
 function meCard(){return `<div class="card tap art-globe" onclick="go('me')"><h3>🌍 Moving Earth</h3><p class="sub">Slide through 540 million years and watch the continents move. See the period, animals, plants and mass extinctions.</p></div>`}
 function meLessonCard(){const A=[["Cambrian",520],["Permian",280],["Jurassic",170],["Cretaceous",100],["Today",0]];return `<div class="card"><h3>🌍 Where were the continents?</h3><p class="sub">Open Moving Earth at a chosen time.</p>${A.map(x=>`<button class="btn g" onclick="go('me',{age:${x[1]}})">${x[0]}</button>`).join("")}</div>`}
-/* ---- Phone videos: kept on this phone, same notes and replies as YouTube videos ---- */
+/* ---- Phone videos v2: linked (no copy), optional copy, custom player, English subtitles ---- */
 function vdbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open("dt_video",1);r.onupgradeneeded=()=>r.result.createObjectStore("v",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 function vdb(m,fn){return vdbOpen().then(d=>new Promise((res,rej)=>{const t=d.transaction("v",m),q=fn(t.objectStore("v"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}))}
 const VDB={get:id=>vdb("readonly",o=>o.get(id)),put:r=>vdb("readwrite",o=>{o.put(r)}),del:id=>vdb("readwrite",o=>{o.delete(id)})};
 function fmtSize(b){if(!b)return"";return b>=1073741824?(b/1073741824).toFixed(1)+" GB":Math.max(1,Math.round(b/1048576))+" MB"}
 function fmtT(s){s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,"0");return(h?h+":"+p(m):m)+":"+p(x)}
-let VT="y",VURL=null,VCUR=null;
+const HASFP=typeof window.showOpenFilePicker==="function";
+let VT="y",VURL=null,VCUR=null,PH=null,PF=null,VFILES={},CUES=[],VRAF=0,VHIDE=0,VTAP=0,VLAST=-1,VSHOWN="",VDRAG=false,LTAP=0,LTX=0;
+const SUBK="dt_vsub";
+let VS={on:true,sz:18,col:"#ffffff",bg:.6,pos:"l",off:0,spd:1};
+try{Object.assign(VS,JSON.parse(localStorage.getItem(SUBK)||"{}"))}catch(e){}
+function vsSave(){try{localStorage.setItem(SUBK,JSON.stringify(VS))}catch(e){}}
+
+/* ----- subtitles ----- */
+function parseSubs(txt){txt=String(txt||"").replace(/\r/g,"").replace(/^\uFEFF/,"").replace(/^WEBVTT[^\n]*\n/,"");const tm=s=>{const m=s.trim().match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/);return m?(+(m[1]||0))*3600+(+m[2])*60+(+m[3])+(+("0."+m[4])):0},out=[];
+txt.split(/\n\s*\n/).forEach(b=>{const L=b.split("\n").filter(x=>x.trim()!==""),i=L.findIndex(x=>x.indexOf("-->")>=0);if(i<0)return;const p=L[i].split("-->"),t=L.slice(i+1).join("\n").replace(/<[^>]+>/g,"").replace(/\{[^}]*\}/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&nbsp;/g," ").trim();if(t)out.push({a:tm(p[0]),b:tm(p[1]),t})});
+out.sort((x,y)=>x.a-y.a);return out}
+function cueAt(t){let lo=0,hi=CUES.length-1,k=-1;while(lo<=hi){const m=(lo+hi)>>1;if(CUES[m].a<=t){k=m;lo=m+1}else hi=m-1}for(let i=k;i>=0&&i>k-3;i--){if(t<=CUES[i].b)return CUES[i].t}return""}
+async function subStore(vid,file){const text=await file.text(),c=parseSubs(text);if(!c.length)throw new Error("nosubs");await VDB.put({id:"s"+vid,text,name:file.name})}
+function vsApply(){const s=document.getElementById("vps");if(!s)return;s.style.setProperty("--sz",VS.sz);s.style.setProperty("--col",VS.col);s.style.setProperty("--bg",VS.bg);s.style.setProperty("--pb",VS.pos==="h"?"30%":VS.pos==="m"?"18%":"7%");const c=document.getElementById("vpcc");if(c)c.className=VS.on&&CUES.length?"on":"";VSHOWN="\u0001"}
+function vsSet(k,val){VS[k]=val;vsSave();vsApply();if(k==="spd"){const e=document.getElementById("vpv");if(e)e.playbackRate=val}vsPanel()}
+function vsStep(k,d){if(k==="sz")VS.sz=Math.max(12,Math.min(44,VS.sz+d));else VS.off=Math.round((VS.off+d)*10)/10;vsSave();vsApply();vsPanel()}
+function vsPanel(){const p=document.getElementById("vpset");if(!p)return;const B=(k,val,lab)=>`<button class="${VS[k]===val?"on":""}" onclick="vsSet('${k}',${JSON.stringify(val).replace(/"/g,"&quot;")})">${lab}</button>`;
+p.innerHTML=`<div class="vs-h"><b>Subtitles and player</b><button onclick="vpSet()">✕</button></div>
+<div class="vs-g"><span>Subtitles</span>${B("on",true,"On")}${B("on",false,"Off")}</div>
+<div class="vs-g"><span>Size</span><button onclick="vsStep('sz',-2)">A−</button><b>${VS.sz}</b><button onclick="vsStep('sz',2)">A+</button></div>
+<div class="vs-g"><span>Colour</span>${B("col","#ffffff","White")}${B("col","#ffe14d","Yellow")}${B("col","#7df3ff","Cyan")}</div>
+<div class="vs-g"><span>Background</span>${B("bg",0,"None")}${B("bg",.6,"Dim")}${B("bg",1,"Solid")}</div>
+<div class="vs-g"><span>Position</span>${B("pos","l","Low")}${B("pos","m","Middle")}${B("pos","h","High")}</div>
+<div class="vs-g"><span>Sync</span><button onclick="vsStep('off',-.5)">−0.5s</button><b>${VS.off>0?"+":""}${VS.off}s</b><button onclick="vsStep('off',.5)">+0.5s</button></div>
+<div class="vs-g"><span>Speed</span>${[.75,1,1.25,1.5,2].map(x=>B("spd",x,x+"×")).join("")}</div>
+<div class="vs-g"><span>Subtitle file</span><button onclick="document.getElementById('vpsf').click()">Load .srt / .vtt</button>${CUES.length?'<button onclick="vpSubDel()">Remove</button>':""}</div>
+<input id="vpsf" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip,text/plain" style="display:none" onchange="vpSubLoad(this.files[0])">
+<p class="sub">${CUES.length?CUES.length+" subtitle lines loaded. If the words come too early, tap +0.5s.":"No subtitle file yet. Pick an English .srt or .vtt file for this video."}</p>`}
+async function vpSubLoad(f){if(!f||!VCUR)return;try{const text=await f.text(),c=parseSubs(text);if(!c.length){alert("No subtitles could be read in that file. Use an .srt or .vtt file.");return}CUES=c;await VDB.put({id:"s"+VCUR,text,name:f.name});const v=D.vid.find(x=>x.id===VCUR);if(v){v.sb=1;save()}VS.on=true;vsSave();vsApply();vsPanel();toast("Subtitles loaded: "+c.length+" lines")}catch(e){alert("That subtitle file could not be read.")}}
+function vpSubDel(){if(!VCUR||!confirm("Remove the subtitles from this video?"))return;VDB.del("s"+VCUR).catch(()=>{});CUES=[];const v=D.vid.find(x=>x.id===VCUR);if(v){v.sb=0;save()}vsApply();vsPanel()}
+
+/* ----- list item ----- */
 function vItem(v,scope,ctx){const R=v.r||[],ro=EXP["rp_"+v.id],lab=R.length+" "+(R.length>1?"replies":"reply"),loc=v.k==="local",
-play=loc?`<a class="vb" href="#" onclick="playLocal('${v.id}');return false"><span class="pl">▶</span><span><b>${esc(v.t)}</b><small>📱 ${v.cp===false?"On my phone · tap, then choose the file":"From my phone · "+fmtSize(v.sz)+" · plays here"}</small></span></a>`:`<a class="vb" href="${esc(ytLink(v.u))}"><span class="pl">▶</span><span><b>${esc(v.t)}</b><small>Tap to play in the YouTube app</small></span></a>`;
+how=v.bid?"copy inside app":v.hid?"linked":"",
+play=loc?`<a class="vb" href="#" onclick="playLocal('${v.id}');return false"><span class="pl">▶</span><span><b>${esc(v.t)}</b><small>📱 ${esc(v.fn||"phone video")} · ${fmtSize(v.sz)}${how?" · "+how:""}${v.sb?" · CC":""}</small></span></a>`:`<a class="vb" href="${esc(ytLink(v.u))}"><span class="pl">▶</span><span><b>${esc(v.t)}</b><small>Tap to play in the YouTube app</small></span></a>`;
 return `<div class="vwrap"><div class="vrow">${play}<div class="vctl"><button onclick="vMove('${v.id}',-1,'${scope}','${ctx}')" aria-label="Move up">▲</button><button onclick="vMove('${v.id}',1,'${scope}','${ctx}')" aria-label="Move down">▼</button><button onclick="vForm('${v.id}')" aria-label="Edit">✎</button><button onclick="vDel('${v.id}')" aria-label="Remove">✕</button></div></div>${v.n?`<div class="cmt">${cBlock("cn_"+v.id,linkNote(v.n),v.n)}</div>`:""}<div class="cact"><button onclick="rForm('${v.id}')">↩ Reply</button>${R.length?`<button data-n="${lab}" onclick="tgr('${v.id}',this)">${ro?"Hide ":"View "}${lab}</button>`:""}</div>${R.length?`<div class="rep" id="rp_${v.id}" style="display:${ro?"block":"none"}">${R.map(r=>repHTML(v,r,1)).join("")}</div>`:""}</div>`}
+
+/* ----- add / edit form ----- */
 function vForm(id,l,f,pre){const v=id?D.vid.find(x=>x.id===id):{t:"",u:"",n:"",l:l||"",f:f||""};if(!v)return;
-const loc=v.k==="local";VT=id?(loc?"p":"y"):(pre==="p"?"p":"y");
+const loc=v.k==="local";VT=id?(loc?"p":"y"):(pre==="p"?"p":"y");PH=null;PF=null;
 const ls=[["","None"],["home","Home page"]].concat(ORDER.map(i=>[i,vTitle(i)])),fs=[["","No folder"]].concat(D.vf.map(x=>[x.id,x.n])),sel=(i,a,val)=>`<select id="${i}" class="sel">${a.map(o=>`<option value="${o[0]}"${o[0]===val?" selected":""}>${esc(o[1])}</option>`).join("")}</select>`,b=document.getElementById("vsheet");
-b.innerHTML=`<div class="sh-in"><div class="row"><b>${id?"Edit video":"Add video"}</b><button class="back" onclick="vClose()">Close</button></div>${id?"":`<div class="vtype"><button id="vt_y" class="btn${VT==="y"?"":" g"}" onclick="vType('y')">▶ YouTube link</button><button id="vt_p" class="btn${VT==="p"?"":" g"}" onclick="vType('p')">📱 From my phone</button></div>`}<input id="vf_t" placeholder="Video name" value="${esc(v.t)}"><div id="vf_yb" style="display:${VT==="y"?"block":"none"}"><input id="vf_u" placeholder="Paste YouTube link" value="${esc(v.u||"")}"></div><div id="vf_pb" style="display:${VT==="p"?"block":"none"}">${loc?`<div class="tag">Current file: ${esc(v.fn||"")} ${fmtSize(v.sz)}${v.cp===false?" (not copied)":""}</div><div class="tag">Choose a new file only if you want to replace it.</div>`:""}<input id="vf_file" type="file" accept="video/*"><label class="sub" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input id="vf_cp" type="checkbox" style="width:auto;margin-top:4px"${v.cp===false?"":" checked"}><span>Keep a copy inside Deep Time. It plays anytime, even offline, but uses more storage. Untick it to choose the file again each time you play.</span></label><p class="sub" id="vf_sp"></p></div><textarea id="vf_n" rows="5" placeholder="Note (optional). You can paste a Gemini conversation link here.">${esc(v.n||"")}</textarea><div class="tag">Folder</div>${sel("vf_f",fs,v.f)}<div class="tag">Linked lesson</div>${sel("vf_l",ls,v.l)}<button class="btn" id="vf_save" onclick="vSave('${id||""}')">Save</button></div>`;b.style.display="block";
+b.innerHTML=`<div class="sh-in"><div class="row"><b>${id?"Edit video":"Add video"}</b><button class="back" onclick="vClose()">Close</button></div>${id?"":`<div class="vtype"><button id="vt_y" class="btn${VT==="y"?"":" g"}" onclick="vType('y')">▶ YouTube link</button><button id="vt_p" class="btn${VT==="p"?"":" g"}" onclick="vType('p')">📱 From my phone</button></div>`}<input id="vf_t" placeholder="Video name" value="${esc(v.t)}"><div id="vf_yb" style="display:${VT==="y"?"block":"none"}"><input id="vf_u" placeholder="Paste YouTube link" value="${esc(v.u||"")}"></div><div id="vf_pb" style="display:${VT==="p"?"block":"none"}">${loc?`<div class="tag">Saved file: ${esc(v.fn||"")} · ${fmtSize(v.sz)}</div><div class="tag">Choose a file only if you want to replace it.</div>`:""}${HASFP?`<button class="btn g" id="vf_pick" onclick="vPick()">📂 Choose video from my phone</button><p class="sub" id="vf_pn">${loc?"":"No video chosen yet."}</p>`:`<input id="vf_file" type="file" accept="video/*">`}<label class="sub" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input id="vf_cp" type="checkbox" style="width:auto;margin-top:4px"${v.cp?" checked":""}><span>Also keep a copy inside Deep Time. This uses extra storage but works even if the original is deleted. Leave it unticked to use the original file with no copy.</span></label><div class="tag">English subtitle file (optional, .srt or .vtt)</div><input id="vf_sub" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip,text/plain"><p class="sub">${HASFP?"Deep Time remembers this exact file. When you tap play, Android may ask permission once, then the video plays. No picking needed.":"Your phone’s browser cannot remember a file’s location. Deep Time saves the exact file name and size. After opening the app, pick your videos once (select several together) and they all play without asking again until you close the app."}</p><p class="sub" id="vf_sp"></p></div><textarea id="vf_n" rows="5" placeholder="Note (optional). You can paste a Gemini conversation link here.">${esc(v.n||"")}</textarea><div class="tag">Folder</div>${sel("vf_f",fs,v.f)}<div class="tag">Linked lesson</div>${sel("vf_l",ls,v.l)}<button class="btn" id="vf_save" onclick="vSave('${id||""}')">Save</button></div>`;b.style.display="block";
 try{navigator.storage.estimate().then(e=>{const el=document.getElementById("vf_sp");if(el&&e&&e.quota)el.textContent="Space left for the app: about "+fmtSize(e.quota-e.usage)}).catch(()=>{})}catch(x){}}
 function vType(t){VT=t;document.getElementById("vf_yb").style.display=t==="y"?"block":"none";document.getElementById("vf_pb").style.display=t==="p"?"block":"none";document.getElementById("vt_y").className="btn"+(t==="y"?"":" g");document.getElementById("vt_p").className="btn"+(t==="p"?"":" g")}
+async function vPick(){try{const r=await window.showOpenFilePicker({multiple:false,types:[{description:"Video",accept:{"video/*":[".mp4",".mkv",".webm",".mov",".m4v",".3gp",".avi"]}}]});PH=r[0];PF=await PH.getFile();const p=document.getElementById("vf_pn");if(p)p.textContent="Chosen: "+PF.name+" · "+fmtSize(PF.size);const t=document.getElementById("vf_t");if(t&&!t.value.trim())t.value=PF.name.replace(/\.[^.]+$/,"")}catch(e){}}
 async function vSave(id){const g=k=>document.getElementById(k).value.trim(),ex=id?D.vid.find(x=>x.id===id):null,mode=ex?(ex.k==="local"?"p":"y"):VT,o={t:g("vf_t")||"My video",n:g("vf_n"),f:g("vf_f"),l:g("vf_l")};
 if(mode==="y"){const u=g("vf_u");if(!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(u)){alert("Please paste a YouTube link.");return}o.u=u;
 if(ex)Object.assign(ex,o);else D.vid.push(Object.assign({id:"v"+Date.now()+Math.floor(Math.random()*1e3)},o))}
-else{const fi=document.getElementById("vf_file").files[0],cp=document.getElementById("vf_cp").checked,sb=document.getElementById("vf_save");
+else{const inp=document.getElementById("vf_file"),fi=HASFP?PF:(inp&&inp.files[0]),cp=document.getElementById("vf_cp").checked,sb=document.getElementById("vf_save"),sf=document.getElementById("vf_sub").files[0],nid=ex?ex.id:"v"+Date.now()+Math.floor(Math.random()*1e3);
 if(!ex&&!fi){alert("Please choose a video from your phone first.");return}
 if(ex&&cp&&!fi&&!ex.bid){alert("Choose the video file again so Deep Time can keep a copy, or untick the box.");return}
 try{
 if(fi){o.fn=fi.name;o.sz=fi.size;o.ty=fi.type;
+if(ex){if(ex.bid)await VDB.del(ex.bid).catch(()=>{});if(ex.hid)await VDB.del(ex.hid).catch(()=>{})}
+o.bid="";o.hid="";
 if(cp){sb.disabled=true;sb.textContent="Saving video… please wait";try{navigator.storage.persist()}catch(x){}
-const bid="b"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:bid,blob:fi,name:fi.name,type:fi.type,size:fi.size});
-if(ex&&ex.bid)VDB.del(ex.bid).catch(()=>{});o.bid=bid}
-else{if(ex&&ex.bid)VDB.del(ex.bid).catch(()=>{});o.bid=""}}
-else if(ex&&!cp&&ex.bid){VDB.del(ex.bid).catch(()=>{});o.bid=""}
+const bid="b"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:bid,blob:fi,name:fi.name,type:fi.type,size:fi.size});o.bid=bid}
+else{VFILES[nid]=fi;if(HASFP&&PH){try{const hid="h"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:hid,handle:PH});o.hid=hid}catch(x){o.hid=""}}}}
+else if(ex&&!cp&&ex.bid){await VDB.del(ex.bid).catch(()=>{});o.bid=""}
 o.cp=cp;o.k="local"}
 catch(e){sb.disabled=false;sb.textContent="Save";alert("This video could not be saved inside Deep Time. The phone storage may be full, or the video is too big. Try again with the copy box unticked.");return}
-if(ex)Object.assign(ex,o);else D.vid.push(Object.assign({id:"v"+Date.now()+Math.floor(Math.random()*1e3)},o))}
+if(sf){try{await subStore(nid,sf);o.sb=1}catch(e){alert("That subtitle file has no readable subtitles. The video was saved without it.")}}
+if(ex)Object.assign(ex,o);else D.vid.push(Object.assign({id:nid},o))}
 save();vClose();render()}
-function vDel(id){const v=D.vid.find(x=>x.id===id);if(!v)return;if(!confirm(v.k==="local"?"Remove this video from the list? The copy kept inside Deep Time is deleted too. The original on your phone stays.":"Remove this video from the list? The video stays in YouTube."))return;if(v.bid)VDB.del(v.bid).catch(()=>{});D.vid=D.vid.filter(x=>x.id!==id);save();render()}
-async function playLocal(id){const v=D.vid.find(x=>x.id===id);if(!v)return;let rec=null;if(v.bid){try{rec=await VDB.get(v.bid)}catch(e){}}
-if(rec&&rec.blob){playBlob(v,rec.blob);return}
-const i=document.createElement("input");i.type="file";i.accept="video/*";i.onchange=()=>{const f=i.files[0];if(f)playBlob(v,f)};toast("Choose the video file from your phone");i.click()}
-function playBlob(v,blob){closePlayer();VURL=URL.createObjectURL(blob);VCUR=v.id;const o=document.createElement("div");o.id="vplay";
-o.innerHTML=`<div class="vp-top"><b>${esc(v.t)}</b><button class="back" onclick="closePlayer()">✕ Close</button></div><video id="vpv" src="${VURL}" controls playsinline autoplay></video><div class="vp-bar"><button class="btn" onclick="vpNote('${v.id}')">↩ Reply at <span id="vpt">0:00</span></button><button class="btn g" onclick="vpSeek(-10)">⟲ 10s</button><button class="btn g" onclick="vpSeek(10)">10s ⟳</button></div><div class="vp-note" id="vpn"></div>`;
-document.body.appendChild(o);vpFill();const el=document.getElementById("vpv");el.addEventListener("timeupdate",()=>{const t=document.getElementById("vpt");if(t)t.textContent=fmtT(el.currentTime)})}
-function closePlayer(){const o=document.getElementById("vplay");if(o){try{o.querySelector("video").pause()}catch(e){}o.remove()}if(VURL){URL.revokeObjectURL(VURL);VURL=null}VCUR=null}
-function vpSeek(d){const el=document.getElementById("vpv");if(el)el.currentTime=Math.max(0,el.currentTime+d)}
-function vpNote(id){const el=document.getElementById("vpv"),t=el?fmtT(el.currentTime):"0:00";if(el)el.pause();rForm(id);setTimeout(()=>{const x=document.getElementById("rf_t");if(x){x.value="["+t+"] ";x.focus()}},60)}
+function vDel(id){const v=D.vid.find(x=>x.id===id);if(!v)return;if(!confirm(v.k==="local"?"Remove this video from the list? Any copy kept inside Deep Time is deleted too. The original on your phone stays.":"Remove this video from the list? The video stays in YouTube."))return;if(v.bid)VDB.del(v.bid).catch(()=>{});if(v.hid)VDB.del(v.hid).catch(()=>{});VDB.del("s"+id).catch(()=>{});delete VFILES[id];D.vid=D.vid.filter(x=>x.id!==id);save();render()}
+
+/* ----- finding the file when you tap play ----- */
+async function playLocal(id){const v=D.vid.find(x=>x.id===id);if(!v)return;
+if(VFILES[id]){playBlob(v,VFILES[id]);return}
+if(v.bid){try{const r=await VDB.get(v.bid);if(r&&r.blob){playBlob(v,r.blob);return}}catch(e){}}
+if(v.hid){try{const r=await VDB.get(v.hid);if(r&&r.handle){let p=await r.handle.queryPermission({mode:"read"});if(p!=="granted")p=await r.handle.requestPermission({mode:"read"});if(p==="granted"){const f=await r.handle.getFile();VFILES[id]=f;playBlob(v,f);return}}}catch(e){}}
+askFiles(v)}
+function askFiles(v){const i=document.createElement("input");i.type="file";i.multiple=true;i.accept="video/*,.srt,.vtt";i.onchange=()=>useFiles(Array.from(i.files),v);toast(v?"Choose “"+(v.fn||v.t)+"”. You can select all your videos together.":"Select your videos together.");i.click()}
+function reconnectAll(){askFiles(null)}
+const baseN=n=>n.replace(/\.[^.]+$/,"").replace(/[._-](en|eng|english)$/i,"").toLowerCase();
+async function useFiles(fs,v){const vids=fs.filter(f=>!/\.(srt|vtt)$/i.test(f.name)),subs=fs.filter(f=>/\.(srt|vtt)$/i.test(f.name));let target=null,n=0;
+D.vid.forEach(x=>{if(x.k!=="local"||x.bid)return;const m=vids.find(f=>f.name===x.fn&&(!x.sz||f.size===x.sz));if(m){VFILES[x.id]=m;n++;if(v&&x.id===v.id)target=m}});
+for(const s of subs){const x=D.vid.find(e=>VFILES[e.id]&&baseN(VFILES[e.id].name)===baseN(s.name));if(x){try{await subStore(x.id,s);x.sb=1}catch(e){}}}
+save();
+if(!v){toast(n?n+" phone video(s) are ready until you close the app.":"None of those files matches a saved video name.");render();return}
+if(!target){if(vids.length===1&&confirm("The saved name is “"+v.fn+"” but you chose “"+vids[0].name+"”. Play it anyway?")){VFILES[v.id]=vids[0];target=vids[0]}else{if(vids.length)alert("None of the chosen files matches the saved name:\n"+(v.fn||v.t));return}}
+if(n>1)toast(n+" phone videos are ready until you close the app.");
+playBlob(v,target)}
+
+/* ----- the player ----- */
+function playBlob(v,blob){closePlayer();VURL=URL.createObjectURL(blob);VCUR=v.id;CUES=[];VSHOWN="";VLAST=-1;
+const o=document.createElement("div");o.id="vplay";
+o.innerHTML=`<div class="vp-top"><b>${esc(v.t)}</b><button class="back" onclick="closePlayer()">✕ Close</button></div><div class="vp-stage cv" id="vps"><video id="vpv" src="${VURL}" playsinline autoplay></video><div id="vpsub"><span></span></div><div id="vpfl"></div><div class="vp-ctl"><input type="range" id="vpr" min="0" max="1000" value="0"><div class="vp-tm"><span id="vpt">0:00</span><span id="vpd">0:00</span></div><div class="vp-btns"><button onclick="vpSeek(-10)">⟲ 10</button><button id="vpp" onclick="vpToggle()">❚❚</button><button onclick="vpSeek(10)">10 ⟳</button><button id="vpcc" onclick="vpCC()">CC</button><button onclick="vpSet()">⚙</button><button onclick="vpFs()">⛶</button></div></div><div class="vp-set" id="vpset"></div></div><div class="vp-bar"><button class="btn" onclick="vpNote('${v.id}')">↩ Reply at <span id="vpt3">0:00</span></button></div><div class="vp-note" id="vpn"></div>`;
+document.body.appendChild(o);
+const el=document.getElementById("vpv"),st=document.getElementById("vps"),rg=document.getElementById("vpr");
+el.playbackRate=VS.spd;vsApply();vpFill();
+el.addEventListener("play",()=>{document.getElementById("vpp").textContent="❚❚";vpShow()});
+el.addEventListener("pause",()=>{document.getElementById("vpp").textContent="▶";vpShow()});
+el.addEventListener("ended",()=>{document.getElementById("vpp").textContent="▶";vpShow()});
+el.addEventListener("loadedmetadata",()=>{document.getElementById("vpd").textContent=fmtT(el.duration)});
+el.addEventListener("error",()=>{toast("This phone cannot play that video format. Try an MP4 (H.264) file.")});
+rg.addEventListener("input",()=>{VDRAG=true;if(el.duration)el.currentTime=rg.value/1000*el.duration});
+rg.addEventListener("change",()=>{VDRAG=false});
+st.addEventListener("click",vpTap);
+VDB.get("s"+v.id).then(r=>{if(r&&r.text&&VCUR===v.id){CUES=parseSubs(r.text);vsApply();vsPanel()}}).catch(()=>{});
+vpShow();vpLoop()}
+function vpLoop(){const el=document.getElementById("vpv");if(!el){VRAF=0;return}vpTick(el);VRAF=requestAnimationFrame(vpLoop)}
+function vpTick(el){const t=el.currentTime,d=el.duration||0,ts=Math.floor(t);
+if(ts!==VLAST){VLAST=ts;const a=document.getElementById("vpt"),b=document.getElementById("vpt3");if(a)a.textContent=fmtT(t);if(b)b.textContent=fmtT(t)}
+if(!VDRAG&&d){const r=document.getElementById("vpr");if(r)r.value=Math.round(t/d*1000)}
+const txt=(VS.on&&CUES.length)?cueAt(t-VS.off):"";
+if(txt!==VSHOWN){VSHOWN=txt;const s=document.getElementById("vpsub");if(s){s.firstChild.textContent=txt;s.style.display=txt?"block":"none"}}}
+function vpShow(){const st=document.getElementById("vps"),el=document.getElementById("vpv");if(!st)return;st.classList.add("cv");clearTimeout(VHIDE);if(el&&!el.paused&&!el.ended)VHIDE=setTimeout(()=>{const s=document.getElementById("vpset");if(s&&s.style.display==="block")return;st.classList.remove("cv")},3200)}
+function vpFlash(t){const f=document.getElementById("vpfl");if(!f)return;f.textContent=t;f.style.display="block";clearTimeout(vpFlash.h);vpFlash.h=setTimeout(()=>{f.style.display="none"},700)}
+function vpTap(e){if(e.target.closest&&e.target.closest(".vp-ctl,.vp-set"))return;const now=Date.now(),st=document.getElementById("vps"),r=st.getBoundingClientRect(),x=(e.clientX-r.left)/r.width;
+if(now-LTAP<320&&Math.abs(e.clientX-LTX)<90){clearTimeout(VTAP);LTAP=0;if(x<.4)vpSeek(-10);else if(x>.6)vpSeek(10);else vpToggle();return}
+LTAP=now;LTX=e.clientX;clearTimeout(VTAP);VTAP=setTimeout(()=>{const s=document.getElementById("vps");if(!s)return;if(s.classList.contains("cv")){const el=document.getElementById("vpv");if(el&&!el.paused)s.classList.remove("cv")}else vpShow()},320)}
+function vpToggle(){const el=document.getElementById("vpv");if(!el)return;if(el.paused||el.ended)el.play().catch(()=>{});else el.pause()}
+function vpSeek(d){const el=document.getElementById("vpv");if(!el)return;const m=el.duration||1e9;el.currentTime=Math.max(0,Math.min(m,el.currentTime+d));vpFlash(d<0?"⟲ −10 s":"+10 s ⟳");vpShow()}
+function vpCC(){if(!CUES.length){vpSet();return}VS.on=!VS.on;vsSave();vsApply();vpFlash(VS.on?"Subtitles on":"Subtitles off");vpShow()}
+function vpSet(){const p=document.getElementById("vpset");if(!p)return;if(p.style.display==="block"){p.style.display="none";vpShow();return}vsPanel();p.style.display="block"}
+function vpFs(){const s=document.getElementById("vps");if(!s)return;if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});return}
+if(s.requestFullscreen){s.requestFullscreen().then(()=>{try{screen.orientation.lock("landscape").catch(()=>{})}catch(e){}}).catch(()=>{toast("Fullscreen is not allowed here.")})}else toast("Fullscreen is not supported in this browser.")}
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement){try{screen.orientation.unlock()}catch(e){}}vpShow()});
+function closePlayer(){cancelAnimationFrame(VRAF);clearTimeout(VHIDE);clearTimeout(VTAP);if(document.fullscreenElement){try{document.exitFullscreen()}catch(e){}}const o=document.getElementById("vplay");if(o){try{o.querySelector("video").pause()}catch(e){}o.remove()}if(VURL){URL.revokeObjectURL(VURL);VURL=null}VCUR=null;CUES=[]}
+function vpNote(id){const go=()=>{const el=document.getElementById("vpv"),t=el?fmtT(el.currentTime):"0:00";if(el)el.pause();rForm(id);setTimeout(()=>{const x=document.getElementById("rf_t");if(x){x.value="["+t+"] ";x.focus()}},60)};if(document.fullscreenElement){document.exitFullscreen().then(()=>setTimeout(go,150)).catch(go)}else go()}
 function vpFill(){const v=D.vid.find(x=>x.id===VCUR),n=document.getElementById("vpn");if(!v||!n)return;const R=v.r||[];n.innerHTML=(v.n?`<div class="tag">Note</div><div>${linkNote(v.n)}</div>`:"")+(R.length?`<div class="tag" style="margin-top:10px">Replies</div>`+R.map(r=>`<div class="vp-rep"><b>${esc(r.s||"Reply")}</b> · ${esc(r.d||"")}<br>${linkNote(r.t)}</div>`).join(""):"")||'<p class="sub">No notes or replies yet. Tap Reply to add one at this moment of the video.</p>'}
 try{const _r=render;render=function(){_r();if(document.getElementById("vplay"))vpFill()}}catch(e){}
 function view(){
