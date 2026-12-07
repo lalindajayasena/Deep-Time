@@ -233,7 +233,8 @@ q:[
 refs:[["OpenStax, Biology 2e (free university textbook)","https://openstax.org/details/books/biology-2e"],["Paleobiology Database (fossil occurrence data)","https://paleobiodb.org"],["International Commission on Stratigraphy (geological time scale)","https://stratigraphy.org"]]}};
 let D={};try{D=JSON.parse(localStorage.getItem("dt1"))||{}}catch(e){}
 D.done=D.done||{};D.ans=D.ans||{};D.notes=D.notes||[];
-const save=()=>{try{localStorage.setItem("dt1",JSON.stringify(D))}catch(e){}};
+let SAVEWARN=0;function errTxt(e){return e?((e.name||"Error")+(e.message?": "+e.message:"")):"unknown error"}
+const save=()=>{try{localStorage.setItem("dt1",JSON.stringify(D));return true}catch(e){if(Date.now()-SAVEWARN>20000){SAVEWARN=Date.now();setTimeout(()=>alert("Deep Time could not save your latest change. The notes storage in this browser is full ("+errTxt(e)+"). Make a backup in Save my progress, then remove some pictures or old notes."),50)}return false}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let V={t:"home"};
 /* ---- Phone Back button: step back page by page, close pop-ups first, leave the app only from Home ---- */
@@ -719,8 +720,8 @@ function meHTML(){const a=V.age||0,u=ME_URL+"?age="+a+(V.dl?"&dl=1":"");return `
 function meCard(){return `<div class="card tap art-globe" onclick="go('me')"><h3>🌍 Moving Earth</h3><p class="sub">Slide through 540 million years and watch the continents move. See the period, animals, plants and mass extinctions.</p></div>`}
 function meLessonCard(){const A=[["Cambrian",520],["Permian",280],["Jurassic",170],["Cretaceous",100],["Today",0]];return `<div class="card"><h3>🌍 Where were the continents?</h3><p class="sub">Open Moving Earth at a chosen time.</p>${A.map(x=>`<button class="btn g" onclick="go('me',{age:${x[1]}})">${x[0]}</button>`).join("")}</div>`}
 /* ---- Phone videos v2: linked (no copy), optional copy, custom player, English subtitles ---- */
-function vdbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open("dt_video");r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("v"))r.result.createObjectStore("v",{keyPath:"id"})};r.onerror=()=>rej(r.error);r.onsuccess=()=>{const d=r.result;if(d.objectStoreNames.contains("v")){res(d);return}const nv=d.version+1;d.close();const r2=indexedDB.open("dt_video",nv);r2.onupgradeneeded=()=>{if(!r2.result.objectStoreNames.contains("v"))r2.result.createObjectStore("v",{keyPath:"id"})};r2.onsuccess=()=>res(r2.result);r2.onerror=()=>rej(r2.error)}})}
-function vdb(m,fn){return vdbOpen().then(d=>new Promise((res,rej)=>{const t=d.transaction("v",m),q=fn(t.objectStore("v"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}))}
+function vdbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open("dt_video");r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("v"))r.result.createObjectStore("v",{keyPath:"id"})};r.onerror=()=>rej(r.error);r.onblocked=()=>{};r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>d.close();if(d.objectStoreNames.contains("v")){res(d);return}const nv=d.version+1;d.close();const r2=indexedDB.open("dt_video",nv);r2.onupgradeneeded=()=>{if(!r2.result.objectStoreNames.contains("v"))r2.result.createObjectStore("v",{keyPath:"id"})};r2.onblocked=()=>{setTimeout(()=>rej(new Error("Video storage is blocked by another Deep Time window. Close the other windows and try again.")),4000)};r2.onsuccess=()=>{r2.result.onversionchange=()=>r2.result.close();res(r2.result)};r2.onerror=()=>rej(r2.error)}})}
+function vdb(m,fn){return vdbOpen().then(d=>new Promise((res,rej)=>{const cl=()=>{try{d.close()}catch(e){}};try{const t=d.transaction("v",m),q=fn(t.objectStore("v"));t.oncomplete=()=>{cl();res(q&&q.result)};t.onerror=()=>{cl();rej(t.error)};t.onabort=()=>{cl();rej(t.error)}}catch(e){cl();rej(e)}}))}
 const VDB={get:id=>vdb("readonly",o=>o.get(id)),put:r=>vdb("readwrite",o=>{o.put(r)}),del:id=>vdb("readwrite",o=>{o.delete(id)})};
 function fmtSize(b){if(!b)return"";return b>=1073741824?(b/1073741824).toFixed(1)+" GB":Math.max(1,Math.round(b/1048576))+" MB"}
 function fmtT(s){s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,"0");return(h?h+":"+p(m):m)+":"+p(x)}
@@ -772,24 +773,28 @@ try{navigator.storage.estimate().then(e=>{const el=document.getElementById("vf_s
 function vType(t){VT=t;document.getElementById("vf_yb").style.display=t==="y"?"block":"none";document.getElementById("vf_pb").style.display=t==="p"?"block":"none";document.getElementById("vt_y").className="btn"+(t==="y"?"":" g");document.getElementById("vt_p").className="btn"+(t==="p"?"":" g")}
 async function vPick(){try{const r=await window.showOpenFilePicker({multiple:false,types:[{description:"Video",accept:{"video/*":[".mp4",".mkv",".webm",".mov",".m4v",".3gp",".avi"]}}]});PH=r[0];PF=await PH.getFile();const p=document.getElementById("vf_pn");if(p)p.textContent="Chosen: "+PF.name+" · "+fmtSize(PF.size);const t=document.getElementById("vf_t");if(t&&!t.value.trim())t.value=PF.name.replace(/\.[^.]+$/,"")}catch(e){}}
 async function vSave(id){const g=k=>document.getElementById(k).value.trim(),ex=id?D.vid.find(x=>x.id===id):null,mode=ex?(ex.k==="local"?"p":"y"):VT,o={t:g("vf_t")||"My video",n:g("vf_n"),f:g("vf_f"),l:g("vf_l")};
+const sb=document.getElementById("vf_save");
+try{
 if(mode==="y"){const u=g("vf_u");if(!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(u)){alert("Please paste a YouTube link.");return}o.u=u;
 if(ex)Object.assign(ex,o);else D.vid.push(Object.assign({id:"v"+Date.now()+Math.floor(Math.random()*1e3),a:Date.now()},o))}
-else{const inp=document.getElementById("vf_file"),fi=HASFP?PF:(inp&&inp.files[0]),cp=document.getElementById("vf_cp").checked,sb=document.getElementById("vf_save"),sf=document.getElementById("vf_sub").files[0],nid=ex?ex.id:"v"+Date.now()+Math.floor(Math.random()*1e3);
+else{const inp=document.getElementById("vf_file"),fi=HASFP?PF:(inp&&inp.files[0]),cp=document.getElementById("vf_cp").checked,sf=document.getElementById("vf_sub").files[0],nid=ex?ex.id:"v"+Date.now()+Math.floor(Math.random()*1e3);let cpv=cp,copyErr=null;
 if(!ex&&!fi){alert("Please choose a video from your phone first.");return}
 if(ex&&cp&&!fi&&!ex.bid){alert("Choose the video file again so Deep Time can keep a copy, or untick the box.");return}
-try{
 if(fi){o.fn=fi.name;o.sz=fi.size;o.ty=fi.type;
-if(ex){if(ex.bid)await VDB.del(ex.bid).catch(()=>{});if(ex.hid)await VDB.del(ex.hid).catch(()=>{})}
+if(ex){try{if(ex.bid)await VDB.del(ex.bid)}catch(e){}try{if(ex.hid)await VDB.del(ex.hid)}catch(e){}}
 o.bid="";o.hid="";
-if(cp){sb.disabled=true;sb.textContent="Saving video… please wait";try{navigator.storage.persist()}catch(x){}
-const bid="b"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:bid,blob:fi,name:fi.name,type:fi.type,size:fi.size});o.bid=bid}
-else{VFILES[nid]=fi;if(HASFP&&PH){try{const hid="h"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:hid,handle:PH});o.hid=hid}catch(x){o.hid=""}}}}
-else if(ex&&!cp&&ex.bid){await VDB.del(ex.bid).catch(()=>{});o.bid=""}
-o.cp=cp;o.k="local"}
-catch(e){sb.disabled=false;sb.textContent="Save";alert("This video could not be saved inside Deep Time. The phone storage may be full, or the video is too big. Try again with the copy box unticked.");return}
+if(cpv){if(sb){sb.disabled=true;sb.textContent="Saving video… please wait"}try{navigator.storage.persist()}catch(x){}
+try{const bid="b"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:bid,blob:fi,name:fi.name,type:fi.type,size:fi.size});o.bid=bid}
+catch(e){copyErr=e;cpv=false;o.bid=""}}
+if(!cpv){VFILES[nid]=fi;if(HASFP&&PH){try{const hid="h"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:hid,handle:PH});o.hid=hid}catch(x){o.hid=""}}}}
+else if(ex&&!cp&&ex.bid){try{await VDB.del(ex.bid)}catch(e){}o.bid=""}
+o.cp=cpv;o.k="local";
 if(sf){try{await subStore(nid,sf);o.sb=1}catch(e){alert("That subtitle file has no readable subtitles. The video was saved without it.")}}
-if(ex)Object.assign(ex,o);else D.vid.push(Object.assign({id:nid,a:Date.now()},o))}
-save();vClose();render()}
+if(ex)Object.assign(ex,o);else D.vid.push(Object.assign({id:nid,a:Date.now()},o));
+if(copyErr)setTimeout(()=>alert("The video is in your list, but a copy could not be kept inside Deep Time ("+errTxt(copyErr)+"). You will choose the file again each time you open the app. To fix it, free some phone storage, or open 📶 Offline check and remove old video copies."),300)}
+if(!save()){if(sb){sb.disabled=false;sb.textContent="Save"}return}
+vClose();render()
+}catch(e){if(sb){sb.disabled=false;sb.textContent="Save"}alert("The video could not be saved: "+errTxt(e))}}
 function vDel(id){const v=D.vid.find(x=>x.id===id);if(!v)return;if(!confirm(v.k==="local"?"Remove this video from the list? Any copy kept inside Deep Time is deleted too. The original on your phone stays.":"Remove this video from the list? The video stays in YouTube."))return;if(v.bid)VDB.del(v.bid).catch(()=>{});if(v.hid)VDB.del(v.hid).catch(()=>{});VDB.del("s"+id).catch(()=>{});delete VFILES[id];D.vid=D.vid.filter(x=>x.id!==id);save();render()}
 
 async function makeCopy(v,file){toast("Saving a copy… please wait");try{try{navigator.storage.persist()}catch(e){}const bid="b"+Date.now()+Math.floor(Math.random()*1e3);await VDB.put({id:bid,blob:file,name:file.name,type:file.type,size:file.size});if(v.bid)VDB.del(v.bid).catch(()=>{});v.bid=bid;v.cp=true;save();toast("Saved. This video now opens with one tap.");return true}catch(e){alert("The copy could not be saved. The phone storage may be full. The video will still play this time.");return false}}
@@ -865,9 +870,9 @@ function closePlayer(){clearTimeout(LPT);clearInterval(LPI);LPA=null;cancelAnima
 function vpNote(id){const go=()=>{const el=document.getElementById("vpv"),t=el?fmtT(el.currentTime):"0:00";if(el)el.pause();rForm(id);setTimeout(()=>{const x=document.getElementById("rf_t");if(x){x.value="["+t+"] ";x.focus()}},60)};if(document.fullscreenElement){document.exitFullscreen().then(()=>setTimeout(go,150)).catch(go)}else go()}
 function vpFill(){const v=D.vid.find(x=>x.id===VCUR),n=document.getElementById("vpn");if(!v||!n)return;const R=v.r||[];n.innerHTML=(v.n?`<div class="tag">Note</div><div>${linkNote(v.n)}</div>`:"")+(R.length?`<div class="tag" style="margin-top:10px">Replies</div>`+R.map(r=>`<div class="vp-rep"><b>${esc(r.s||"Reply")}</b> · ${esc(r.d||"")}<br>${linkNote(r.t)}</div>`).join(""):"")||'<p class="sub">No notes or replies yet. Tap Reply to add one at this moment of the video.</p>'}
 try{const _r=render;render=function(){_r();if(document.getElementById("vplay"))vpFill()}}catch(e){}
-const ME_TOTAL=113,BUILD="7 Dec 2026 · build A (Lesson 4, offline, video gestures)";
+const ME_TOTAL=113,BUILD="7 Dec 2026 · build B (safer video saving, fixed updates)";
 function ocCard(){return `<div class="card tap" onclick="go('oc')"><h3>📶 Offline check</h3><p class="sub">See if Deep Time, Moving Earth and the maps are saved for use with no internet. One tap repairs them.</p></div>`}
-function ocHTML(){setTimeout(ocRun,30);return `<button class="back" onclick="go('home')">‹ Home</button><h1>Offline check</h1><p class="sub">Checks that Deep Time and Moving Earth open with no internet.</p><div class="tag">App version: ${BUILD}</div><div class="card" id="ocb"><p class="sub">Checking…</p></div><div class="card"><h3>Fix it</h3><p class="sub">Repairs the offline files and asks Android to protect them from being cleared. Do this while you have internet.</p><button class="btn" onclick="ocFix()">🔧 Repair now</button><button class="btn g" onclick="go('me',{age:0,dl:1})">⬇ Download all maps</button></div>`}
+function ocHTML(){setTimeout(ocRun,30);return `<button class="back" onclick="go('home')">‹ Home</button><h1>Offline check</h1><p class="sub">Checks that Deep Time and Moving Earth open with no internet.</p><div class="tag">App version: ${BUILD}</div><div class="card" id="ocb"><p class="sub">Checking…</p></div><div class="card"><h3>Fix it</h3><p class="sub">Repairs the offline files and asks Android to protect them from being cleared. Do this while you have internet.</p><button class="btn" onclick="ocFix()">🔧 Repair now</button><button class="btn g" onclick="go('me',{age:0,dl:1})">⬇ Download all maps</button><button class="btn g" onclick="ocTest()">🧪 Test video saving</button></div>`}
 async function ocRun(){const el=document.getElementById("ocb");if(!el)return;const row=(ok,t,d)=>`<div class="ocr"><span>${ok===true?"✅":ok===false?"❌":"⚠️"}</span><div><b>${t}</b><div class="sub">${d}</div></div></div>`;let h="";
 try{const names=await caches.keys();let dt=0,ms=0,mm=0;
 for(const n of names){const c=await caches.open(n),ks=await c.keys();if(n.indexOf("deeptime-")===0)dt+=ks.length;if(n.indexOf("moving-earth-shell")===0)ms+=ks.length;if(n.indexOf("moving-earth-data")===0)ks.forEach(k=>{if(/\/coast\/\d+$/.test(k.url))mm++})}
@@ -880,12 +885,18 @@ h+=row(sc.some(s=>/\/Deep-Time\/$/.test(s))&&sc.some(s=>/\/Moving-Earth\/$/.test
 const per=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null;
 h+=row(per===true?true:null,"Protected storage",per?"On. Android should not clear your saved files.":"Off. Android can clear saved files when the phone is short of space. In Chrome, open the menu and tap Install app (or Add to Home screen), open Deep Time from that icon, then tap Repair now.");
 if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();h+=row(true,"Space used by Deep Time",fmtSize(e.usage)+" used. About "+fmtSize(e.quota-e.usage)+" free for the app.")}
+const cps=D.vid.filter(v=>v.bid);h+=row(null,"Video copies kept inside Deep Time",cps.length?cps.map(v=>`<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">${esc(v.t)} · ${fmtSize(v.sz)}</span><button class="btn g" style="margin:0;padding:6px 10px" onclick="ocRm('${v.id}')">Remove copy</button></div>`).join(""):"None. (A copy uses phone storage so a video opens with one tap.)");
 }catch(e){h+=row(false,"Check failed",String(e&&e.message||e))}
 el.innerHTML=h}
+async function ocTest(){const id="t"+Date.now();let msg="";try{const blob=new Blob([new Uint8Array(1048576)]);await VDB.put({id,blob});const r=await VDB.get(id);await VDB.del(id);msg=(r&&r.blob&&r.blob.size===1048576)?"Video storage works (a 1 MB test video was saved and read back).":"Video storage returned the wrong data."}catch(e){msg="Video storage FAILED: "+errTxt(e)}
+try{localStorage.setItem("dt_t","1");localStorage.removeItem("dt_t");msg+="\nNotes storage works."}catch(e){msg+="\nNotes storage FAILED: "+errTxt(e)}
+alert(msg)}
+function ocRm(id){const v=D.vid.find(x=>x.id===id);if(!v||!v.bid)return;if(!confirm("Remove the copy of “"+v.t+"” from Deep Time? The video stays in your list and in your phone's gallery. You will choose the file again to play it."))return;VDB.del(v.bid).catch(()=>{});v.bid="";v.cp=false;save();ocRun()}
 async function ocFix(){try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}
 try{await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.register("../Moving-Earth/sw.js",{scope:"../Moving-Earth/"})}catch(e){}
-try{const c=await caches.open("deeptime-v6");await Promise.allSettled(["./","./index.html","./manifest.json","./icon-192.png","./icon-512.png","./icon-maskable-512.png"].map(u=>c.add(new Request(u,{cache:"reload"}))));
-const m=await caches.open("moving-earth-shell-v2");await Promise.allSettled(["../Moving-Earth/","../Moving-Earth/index.html","../Moving-Earth/manifest.json"].map(u=>m.add(new Request(u,{cache:"reload"}))))}catch(e){}
+try{for(const n of await caches.keys()){if(n.indexOf("deeptime-")===0||n.indexOf("moving-earth-shell")===0)await caches.delete(n)}}catch(e){}
+try{const c=await caches.open("deeptime-v7");await Promise.allSettled(["./","./index.html","./manifest.json","./icon-192.png","./icon-512.png","./icon-maskable-512.png"].map(u=>c.add(new Request(u,{cache:"reload"}))));
+const m=await caches.open("moving-earth-shell-v3");await Promise.allSettled(["../Moving-Earth/","../Moving-Earth/index.html","../Moving-Earth/manifest.json"].map(u=>m.add(new Request(u,{cache:"reload"}))))}catch(e){}
 toast("Repaired. Checking again…");ocRun()}
 function mdInline(t){return esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g,"$1<i>$2</i>")}
 function mdToHTML(md){const L=String(md).replace(/\r/g,"").split("\n"),out=[];let para=[],list=null,tbl=null,first=true,sub=true;
