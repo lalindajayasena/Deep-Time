@@ -987,4 +987,28 @@ const m={home:"home",uni:"uni",mod:"uni",lesson:"uni",notes:"notes",prog:"prog",
 document.getElementById("nav").innerHTML=[["home","🏛️","Home"],["uni","🎓","University"],["notes","📓","Notebook"],["prog","📊","Progress"],["wp","🎨","Style"]].map(b=>`<button class="${m===b[0]?"on":""}" onclick="go('${b[0]}')"><span>${b[1]}</span>${b[2]}</button>`).join("")}
 render();
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEventListener("load",()=>{try{navigator.serviceWorker.register("sw.js").catch(()=>{});navigator.serviceWorker.register("../Moving-Earth/sw.js",{scope:"../Moving-Earth/"}).catch(()=>{});try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}catch(e){}})}
-</script></body></html>
+</script>     
+<section id="paleopath-section" style="display:none;position:fixed;inset:0;background:#0b1210;z-index:9999;">
+  <button
+    onclick="document.getElementById('paleopath-section').style.display='none'"
+    style="position:absolute;top:12px;right:12px;z-index:10000;background:#d8ff72;color:#12200d;border:0;border-radius:999px;padding:10px 16px;font-weight:700;"
+  >
+    Close
+  </button>
+
+  <iframe
+    src="https://lalindajayasena.github.io/paleopath/"
+    title="PaleoPath"
+    style="width:100%;height:100%;border:0;"
+  ></iframe>
+</section>
+
+<button
+  id="paleopath-open"
+  aria-label="Open PaleoPath"
+  onclick="document.getElementById('paleopath-section').style.display='block'"
+  style="position:fixed;right:14px;bottom:66px;z-index:9998;width:58px;height:58px;padding:0;border:2px solid #d8ff72;border-radius:16px;background:#0b1210;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.4);"
+>
+  <img src="paleopath-icon.png" alt="PaleoPath" style="width:100%;height:100%;object-fit:cover;display:block;">
+</button>
+</body></html>
