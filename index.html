@@ -1250,11 +1250,11 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
       const doc=await task.promise;
 
       const book={
-        id,title,author,fileName:file.name,
-        pdf:new Blob([bytes],{type:"application/pdf"}),
-        pages:doc.numPages,lastPage:1,notes:[],
-        added:new Date().toISOString()
-      };
+  id,title,author,fileName:file.name,
+  pdfData:bytes,
+  pages:doc.numPages,lastPage:1,notes:[],
+  added:new Date().toISOString()
+};
 
       await putBook(book);
       if (pdfDoc) {
@@ -1282,7 +1282,7 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
         try{await pdfDoc.destroy();}catch(e){}
       }
 
-      const bytes=await currentBook.pdf.arrayBuffer();
+      const bytes=currentBook.pdfData || await currentBook.pdf.arrayBuffer();
       pdfDoc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
       currentPage=Math.min(Math.max(1,currentBook.lastPage||1),pdfDoc.numPages);
       scale=1;
