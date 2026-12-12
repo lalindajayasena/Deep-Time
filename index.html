@@ -1245,8 +1245,9 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
     try{
       const id="pdf-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
       await loadPdfJs();
-      const bytes=currentBook.pdfData || await currentBook.pdf.arrayBuffer();
+            const bytes = await file.arrayBuffer();
       const task=pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))});
+
       const doc=await task.promise;
 
       const book={
@@ -1282,8 +1283,10 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
         try{await pdfDoc.destroy();}catch(e){}
       }
 
-      const bytes=await currentBook.pdf.arrayBuffer();
+            const bytes = currentBook.pdfData || (currentBook.pdf && await currentBook.pdf.arrayBuffer());
+      if (!bytes) throw new Error("PDF data missing. Remove this book and add it again.");
       pdfDoc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+
       currentPage=Math.min(Math.max(1,currentBook.lastPage||1),pdfDoc.numPages);
       scale=1;
 
