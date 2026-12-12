@@ -1246,7 +1246,7 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
       const id="pdf-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
       await loadPdfJs();
       const bytes=await file.arrayBuffer();
-      const task=pdfjsLib.getDocument({data:new Uint8Array(bytes)});
+      const task=pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))});
       const doc=await task.promise;
 
       const book={
