@@ -1783,6 +1783,421 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
     const dx=e.changedTouches[0].clientX-swipeStartX;
     const dy=e.changedTouches[0].clientY-swipeStartY;
     if(Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.25)return;
+
+/* =========================================================
+   DEEP TIME — PDF READER
+   Page-linked notes, swipe navigation and fullscreen.
+   ========================================================= */
+(function () {
+  "use strict";
+  if (window.__deepTimePdfAddonLoaded) return;
+  window.__deepTimePdfAddonLoaded = true;
+
+  const DB_NAME = "deep-time-pdf-library";
+  const DB_VERSION = 1;
+  const STORE = "books";
+  let db = null, pdfDoc = null, currentBook = null, currentPage = 1;
+  let renderToken = 0, scale = 1;
+
+  const css = `
+  #dtPdfLauncher{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:9998;background:#c9b38a;color:#1c1b1a;border:0;border-radius:28px;padding:12px 16px;font:600 14px system-ui;box-shadow:0 3px 12px #0008}
+  #dtPdfOverlay{display:none;position:fixed;inset:0;z-index:9999;background:#1c1b1a;color:#e8dfcc;overflow:auto;font:15px/1.45 system-ui,sans-serif}
+  #dtPdfOverlay *{box-sizing:border-box}
+  #dtPdfOverlay .dp-head{position:sticky;top:0;z-index:3;background:#141312;border-bottom:1px solid #3a3733;padding:10px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+  #dtPdfOverlay .dp-head strong{color:#c9b38a}
+  #dtPdfOverlay button,#dtPdfOverlay input,#dtPdfOverlay textarea{font:inherit}
+  #dtPdfOverlay button{border:1px solid #8d7b5b;background:#292622;color:#e8dfcc;border-radius:8px;padding:8px 11px}
+  #dtPdfOverlay button.primary{background:#c9b38a;color:#1c1b1a;font-weight:700}
+  #dtPdfOverlay button:disabled{opacity:.4}
+  #dtPdfOverlay .dp-wrap{max-width:850px;margin:auto;padding:12px}
+  #dtPdfOverlay .dp-card{background:#262422;border:1px solid #3a3733;border-radius:10px;padding:12px;margin:10px 0}
+  #dtPdfOverlay input,#dtPdfOverlay textarea{width:100%;background:#141312;color:#e8dfcc;border:1px solid #514a40;border-radius:8px;padding:10px;margin:5px 0}
+  #dtPdfOverlay textarea{min-height:100px;resize:vertical}
+  #dtPdfOverlay .dp-muted{color:#a39a88;font-size:13px}
+  #dtPdfOverlay .dp-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #dtPdfOverlay .dp-row>*{flex:1}
+  #dtPdfOverlay #dpCanvasBox{background:#393530;padding:8px;text-align:center;overflow:auto;border-radius:8px;touch-action:pan-y pinch-zoom}
+  #dtPdfOverlay #dpCanvas{max-width:100%;height:auto;background:white;box-shadow:0 2px 12px #0008}
+  #dtPdfOverlay .dp-note{border-top:1px solid #514a40;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+  #dtPdfOverlay .dp-note small{display:block;color:#a39a88;margin-bottom:5px}
+  #dtPdfOverlay .dp-note button{margin:5px 5px 0 0}
+  #dtPdfOverlay .dp-hidden{display:none!important}
+  #dtPdfOverlay label{display:block;color:#c9b38a;margin-top:8px}
+  #dtPdfOverlay.dp-is-fullscreen>.dp-head{display:none}
+  #dtPdfOverlay.dp-is-fullscreen .dp-wrap{max-width:none;margin:0;padding:0;height:100%}
+  #dtPdfOverlay #dpReader.dp-fullscreen{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;overflow:auto;background:#1c1b1a}
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpBack,
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpBookTitle,
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpBookMeta,
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpNoteEditorCard,
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpBookNotesCard{display:none!important}
+  #dtPdfOverlay #dpReader.dp-fullscreen>.dp-card{position:sticky;top:0;z-index:4;margin:0;border-radius:0;background:#141312}
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpCanvasBox{flex:1;min-height:0;overflow:auto;border-radius:0;padding:8px;display:flex;justify-content:center;align-items:flex-start;touch-action:pan-y pinch-zoom}
+  #dtPdfOverlay #dpReader.dp-fullscreen #dpCanvas{max-width:none;flex:0 0 auto}
+  `;
+
+  const style = document.createElement("style");
+  style.id = "dtPdfAddonStyle";
+  style.textContent = css;
+  document.head.appendChild(style);
+
+  const launcher = document.createElement("button");
+  launcher.id = "dtPdfLauncher";
+  launcher.type = "button";
+  launcher.textContent = "📖 PDF Library";
+  launcher.addEventListener("click", openLibrary);
+  document.body.appendChild(launcher);
+
+  const overlay = document.createElement("section");
+  overlay.id = "dtPdfOverlay";
+  overlay.innerHTML = `
+    <div class="dp-head">
+      <strong>DEEP TIME · PDF LIBRARY</strong>
+      <button type="button" id="dpClose">✕ Close</button>
+    </div>
+    <div class="dp-wrap">
+      <div id="dpLibrary">
+        <h2 style="color:#c9b38a">My paleontology books</h2>
+        <p class="dp-muted">PDF files and notes are stored in this browser on this device. They are separate from your existing Deep Time notebook.</p>
+        <div class="dp-card">
+          <label for="dpFile">Add a PDF book</label>
+          <input id="dpFile" type="file" accept="application/pdf,.pdf">
+          <label for="dpTitle">Book title</label>
+          <input id="dpTitle" placeholder="e.g. Dinosaurs">
+          <label for="dpAuthor">Author / publication year</label>
+          <input id="dpAuthor" placeholder="e.g. Spencer G. Lucas · 1997">
+          <button class="primary" id="dpAdd">Add book to library</button>
+          <p class="dp-muted" id="dpStatus" aria-live="polite"></p>
+        </div>
+        <div id="dpBooks"></div>
+      </div>
+
+      <div id="dpReader" class="dp-hidden">
+        <button id="dpBack">‹ Library</button>
+        <h2 id="dpBookTitle" style="color:#c9b38a"></h2>
+        <div class="dp-muted" id="dpBookMeta"></div>
+        <div class="dp-card">
+          <div class="dp-row">
+            <button id="dpPrev">‹ Previous</button>
+            <div style="text-align:center;min-width:100px"><span id="dpPageLabel">Page 1</span></div>
+            <button id="dpNext">Next ›</button>
+          </div>
+          <div class="dp-row" style="margin-top:8px">
+            <button id="dpZoomOut">− Zoom</button>
+            <button id="dpZoomIn">+ Zoom</button>
+            <input id="dpPageInput" type="number" min="1" value="1" aria-label="Page number" style="max-width:90px">
+            <button id="dpGoPage">Go</button>
+            <button id="dpFullscreen" type="button">⛶ Fullscreen</button>
+          </div>
+        </div>
+        <div id="dpCanvasBox"><canvas id="dpCanvas"></canvas></div>
+        <div class="dp-card" id="dpNoteEditorCard">
+          <h3 style="color:#c9b38a">Add a separate note for this page</h3>
+          <div class="dp-muted">Your note is linked to the page number. It does not write on or alter the PDF.</div>
+          <label for="dpNoteType">Note category</label>
+          <select id="dpNoteType" style="width:100%;padding:10px;background:#141312;color:#e8dfcc;border:1px solid #514a40;border-radius:8px">
+            <option>Updated scientific knowledge</option>
+            <option>Clarification / deeper explanation</option>
+            <option>Correction or historical context</option>
+            <option>Question to investigate</option>
+            <option>Personal observation</option>
+          </select>
+          <label for="dpNoteTitle">Note title</label>
+          <input id="dpNoteTitle" placeholder="e.g. Modern interpretation of dinosaur relationships">
+          <label for="dpNoteText">Note</label>
+          <textarea id="dpNoteText" placeholder="Write your note here. You can include research findings and explanations."></textarea>
+          <label for="dpNoteSources">Sources / DOI / URLs (optional)</label>
+          <textarea id="dpNoteSources" style="min-height:65px" placeholder="Author, year, paper title, DOI or URL"></textarea>
+          <button class="primary" id="dpSaveNote">Save note for this page</button>
+        </div>
+        <div class="dp-card" id="dpBookNotesCard">
+          <h3 style="color:#c9b38a">Notes for this book</h3>
+          <div id="dpNotes"></div>
+          <button id="dpExport">Export this book's notes (JSON)</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  const $ = id => document.getElementById(id);
+  function status(message) { $("dpStatus").textContent = message || ""; }
+  function openOverlay() { overlay.style.display = "block"; document.body.style.overflow = "hidden"; }
+  function closeOverlay() {
+    if ($("dpReader").classList.contains("dp-fullscreen")) exitReaderFullscreen();
+    overlay.style.display = "none";
+    document.body.style.overflow = "";
+  }
+  function showLibrary() { $("dpLibrary").classList.remove("dp-hidden"); $("dpReader").classList.add("dp-hidden"); }
+  function showReader() { $("dpLibrary").classList.add("dp-hidden"); $("dpReader").classList.remove("dp-hidden"); }
+  function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (db) return resolve(db);
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const d = request.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, {keyPath:"id"});
+      };
+      request.onsuccess = () => { db = request.result; resolve(db); };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function getAllBooks() {
+    const d = await openDB();
+    return new Promise((resolve,reject) => {
+      const r=d.transaction(STORE,"readonly").objectStore(STORE).getAll();
+      r.onsuccess=()=>resolve(r.result||[]);
+      r.onerror=()=>reject(r.error);
+    });
+  }
+
+  async function getBook(id) {
+    const d=await openDB();
+    return new Promise((resolve,reject)=>{
+      const r=d.transaction(STORE,"readonly").objectStore(STORE).get(id);
+      r.onsuccess=()=>resolve(r.result);
+      r.onerror=()=>reject(r.error);
+    });
+  }
+
+  async function putBook(book) {
+    const d=await openDB();
+    return new Promise((resolve,reject)=>{
+      const tx=d.transaction(STORE,"readwrite");
+      tx.objectStore(STORE).put(book);
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }
+
+  async function removeBook(id) {
+    const d=await openDB();
+    return new Promise((resolve,reject)=>{
+      const tx=d.transaction(STORE,"readwrite");
+      tx.objectStore(STORE).delete(id);
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error);
+    });
+  }
+
+  async function openLibrary() {
+    openOverlay();
+    showLibrary();
+    status("Loading library…");
+    try {
+      await renderLibrary();
+      status("");
+    } catch(e) {
+      status("Could not open the local library: "+e.message);
+    }
+  }
+
+  async function renderLibrary() {
+    const books=await getAllBooks();
+    $("dpBooks").innerHTML=books.length ? books.map(b=>`
+      <div class="dp-card">
+        <strong>${esc(b.title)}</strong>
+        <div class="dp-muted">${esc(b.author||"")} · ${b.pages||"?"} pages · ${b.notes?.length||0} notes</div>
+        <div class="dp-row" style="margin-top:8px">
+          <button class="primary" data-open="${esc(b.id)}">Open book</button>
+          <button data-delete="${esc(b.id)}">Remove</button>
+        </div>
+      </div>`).join("") : `<div class="dp-card dp-muted">Your library is empty. Choose a PDF above to add your first book.</div>`;
+
+    $("dpBooks").querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>loadBook(b.dataset.open)));
+    $("dpBooks").querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",async()=>{
+      const id=b.dataset.delete;
+      if(confirm("Remove this PDF and its notes from this device? This cannot be undone.")){
+        await removeBook(id);
+        await renderLibrary();
+      }
+    }));
+  }
+
+  async function loadPdfJs() {
+    if (window.pdfjsLib) return;
+    await new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      script.onload=resolve;
+      script.onerror=()=>reject(new Error("PDF reader library could not load. Connect to the internet and try again."));
+      document.head.appendChild(script);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  $("dpAdd").addEventListener("click",async()=>{
+    const file=$("dpFile").files[0], title=$("dpTitle").value.trim(), author=$("dpAuthor").value.trim();
+    if(!file){status("Choose a PDF file first.");return;}
+    if(file.type!=="application/pdf" && !file.name.toLowerCase().endsWith(".pdf")){status("Please choose a PDF file.");return;}
+    if(!title){status("Enter the book title.");return;}
+    status("Saving PDF on this device…");
+    try{
+      const id="pdf-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
+      await loadPdfJs();
+      const bytes=await file.arrayBuffer();
+      const task=pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))});
+      const doc=await task.promise;
+      const book={id,title,author,fileName:file.name,pdfData:bytes,pages:doc.numPages,lastPage:1,notes:[],added:new Date().toISOString()};
+      await putBook(book);
+      if (pdfDoc) { try { await pdfDoc.destroy(); } catch(e) {} }
+      pdfDoc=null;
+      $("dpFile").value="";
+      $("dpTitle").value="";
+      $("dpAuthor").value="";
+      status("Book added. Your PDF is stored in this browser on this device.");
+      await renderLibrary();
+    }catch(e){
+      status("Could not add this PDF: "+e.message);
+    }
+  });
+
+  async function loadBook(id) {
+    try{
+      status("Opening book…");
+      await loadPdfJs();
+      currentBook=await getBook(id);
+      if(!currentBook) throw new Error("Book not found in local storage.");
+      if(pdfDoc) { try{await pdfDoc.destroy();}catch(e){} }
+      const bytes=currentBook.pdfData || (currentBook.pdf ? await currentBook.pdf.arrayBuffer() : null);
+      if(!bytes || !bytes.byteLength) throw new Error("The saved PDF data is empty. Remove this entry and add the original PDF again.");
+      pdfDoc=await pdfjsLib.getDocument({data:new Uint8Array(bytes.slice(0))}).promise;
+      currentPage=Math.min(Math.max(1,currentBook.lastPage||1),pdfDoc.numPages);
+      scale=1;
+      $("dpBookTitle").textContent=currentBook.title;
+      $("dpBookMeta").textContent=(currentBook.author||"")+(currentBook.author?" · ":"")+"PDF · "+pdfDoc.numPages+" pages";
+      showReader();
+      status("");
+      await renderPage();
+      renderNotes();
+    }catch(e){
+      status("Could not open this book: "+e.message);
+      showLibrary();
+    }
+  }
+
+  async function renderPage() {
+    if(!pdfDoc)return;
+    const token=++renderToken;
+    try{
+      const page=await pdfDoc.getPage(currentPage);
+      const box=$("dpCanvasBox"), available=Math.max(260,box.clientWidth-16);
+      const base=page.getViewport({scale:1});
+      const fit=available/base.width;
+      const viewport=page.getViewport({scale:Math.max(.35,Math.min(2.5,fit*scale))});
+      const canvas=$("dpCanvas"),ctx=canvas.getContext("2d");
+      const ratio=window.devicePixelRatio||1;
+      canvas.width=Math.floor(viewport.width*ratio);
+      canvas.height=Math.floor(viewport.height*ratio);
+      canvas.style.width=Math.floor(viewport.width)+"px";
+      canvas.style.height=Math.floor(viewport.height)+"px";
+      ctx.setTransform(ratio,0,0,ratio,0,0);
+      await page.render({canvasContext:ctx,viewport}).promise;
+      if(token!==renderToken)return;
+      $("dpPageLabel").textContent="Page "+currentPage+" of "+pdfDoc.numPages;
+      $("dpPageInput").value=currentPage;
+      $("dpPrev").disabled=currentPage<=1;
+      $("dpNext").disabled=currentPage>=pdfDoc.numPages;
+      currentBook.lastPage=currentPage;
+      await putBook(currentBook);
+      renderNotes();
+    }catch(e){
+      console.error("Deep Time PDF page render:",e);
+    }
+  }
+
+  function changePage(n) {
+    if(!pdfDoc)return;
+    currentPage=Math.max(1,Math.min(pdfDoc.numPages,Number(n)||1));
+    renderPage();
+  }
+
+  function renderNotes() {
+    if(!currentBook)return;
+    const notes=(currentBook.notes||[]).filter(n=>n.page===currentPage);
+    $("dpNotes").innerHTML=notes.length?notes.map(n=>`
+      <div class="dp-note">
+        <small>Page ${n.page} · ${esc(n.type)} · ${esc(n.date)}</small>
+        <strong>${esc(n.title||"Untitled note")}</strong>
+        <div>${esc(n.text)}</div>
+        ${n.sources?`<div class="dp-muted" style="margin-top:6px">Sources: ${esc(n.sources)}</div>`:""}
+        <button data-note-delete="${esc(n.id)}">Delete note</button>
+      </div>`).join(""):`<p class="dp-muted">No notes saved for page ${currentPage} yet.</p>`;
+
+    $("dpNotes").querySelectorAll("[data-note-delete]").forEach(b=>b.addEventListener("click",async()=>{
+      if(!confirm("Delete this note?"))return;
+      currentBook.notes=currentBook.notes.filter(n=>n.id!==b.dataset.noteDelete);
+      await putBook(currentBook);
+      renderNotes();
+    }));
+  }
+
+  $("dpSaveNote").addEventListener("click",async()=>{
+    if(!currentBook)return;
+    const text=$("dpNoteText").value.trim();
+    if(!text){alert("Write the note before saving.");return;}
+    currentBook.notes=currentBook.notes||[];
+    currentBook.notes.unshift({
+      id:"note-"+Date.now()+"-"+Math.random().toString(36).slice(2,6),
+      page:currentPage,
+      type:$("dpNoteType").value,
+      title:$("dpNoteTitle").value.trim(),
+      text,
+      sources:$("dpNoteSources").value.trim(),
+      date:new Date().toLocaleDateString()
+    });
+    try{
+      await putBook(currentBook);
+      $("dpNoteTitle").value="";
+      $("dpNoteText").value="";
+      $("dpNoteSources").value="";
+      renderNotes();
+      alert("Note saved and linked to page "+currentPage+".");
+    }catch(e){
+      alert("Could not save note: "+e.message);
+    }
+  });
+
+  $("dpExport").addEventListener("click",()=>{
+    if(!currentBook)return;
+    const data={application:"Deep Time",book:{title:currentBook.title,author:currentBook.author,fileName:currentBook.fileName,pages:currentBook.pages},notes:currentBook.notes||[]};
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;
+    a.download=("Deep-Time-"+currentBook.title.replace(/[^a-z0-9]+/gi,"-")+"-notes.json");
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  });
+
+  $("dpClose").addEventListener("click",closeOverlay);
+  $("dpBack").addEventListener("click",async()=>{
+    if($("dpReader").classList.contains("dp-fullscreen")) await exitReaderFullscreen();
+    showLibrary();
+    await renderLibrary();
+  });
+  $("dpPrev").addEventListener("click",()=>changePage(currentPage-1));
+  $("dpNext").addEventListener("click",()=>changePage(currentPage+1));
+  $("dpGoPage").addEventListener("click",()=>changePage($("dpPageInput").value));
+  $("dpPageInput").addEventListener("keydown",e=>{if(e.key==="Enter")changePage($("dpPageInput").value);});
+  $("dpZoomIn").addEventListener("click",()=>{scale=Math.min(2.5,scale+.15);renderPage();});
+  $("dpZoomOut").addEventListener("click",()=>{scale=Math.max(.5,scale-.15);renderPage();});
+
+  // Swipe LEFT = next page. Swipe RIGHT = previous page.
+  let swipeStartX=0, swipeStartY=0;
+  const canvasBox=$("dpCanvasBox");
+  canvasBox.addEventListener("touchstart",e=>{
+    if(!e.touches || e.touches.length!==1)return;
+    swipeStartX=e.touches[0].clientX;
+    swipeStartY=e.touches[0].clientY;
+  },{passive:true});
+  canvasBox.addEventListener("touchend",e=>{
+    if(!e.changedTouches || e.changedTouches.length!==1)return;
+    const dx=e.changedTouches[0].clientX-swipeStartX;
+    const dy=e.changedTouches[0].clientY-swipeStartY;
+    if(Math.abs(dx)<55 || Math.abs(dx)<Math.abs(dy)*1.25)return;
     if(dx<0)changePage(currentPage+1);
     else changePage(currentPage-1);
   },{passive:true});
@@ -1793,7 +2208,9 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
     $("dpFullscreen").textContent="⛶ Exit fullscreen";
     try{
       if(!document.fullscreenElement && overlay.requestFullscreen) await overlay.requestFullscreen();
-    }catch(e){console.warn("Browser fullscreen unavailable; using reader full-screen layout.",e);}
+    }catch(e){
+      console.warn("Browser fullscreen unavailable; using reader full-screen layout.",e);
+    }
     setTimeout(()=>renderPage(),80);
   }
 
