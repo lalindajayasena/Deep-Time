@@ -1084,13 +1084,7 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
             <button id="dpGoPage">Go</button>
           </div>
         </div>
-        <div id="dpCanvasBox">   <button id="fullscreenBtn" type="button">Fullscreen</button>
-  <div id="pdfStage" style="overflow:auto; touch-action:pan-y; position:relative;">
-  <div id="pdfZoomBox" style="transform-origin:0 0; display:inline-block;">
-    <canvas id="pdfCanvas"></canvas>
-  </div>
-</div>
-</div>
+        <div id="dpCanvasBox"><canvas id="dpCanvas"></canvas></div>
         <div class="dp-card">
           <h3 style="color:#c9b38a">Add a separate note for this page</h3>
           <div class="dp-muted">Your note is linked to the page number. It does not write on or alter the PDF.</div>
@@ -1323,97 +1317,6 @@ if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEvent
       const fit=available/base.width;
       const viewport=page.getViewport({
         scale:Math.max(.35,Math.min(2.5,fit*scale))
-      const fullscreenBtn = document.getElementById("fullscreenBtn");
-const pdfStage = document.getElementById("pdfStage");
-const pdfZoomBox = document.getElementById("pdfZoomBox");
-const readerContainer = pdfStage ? (pdfStage.parentElement || document.documentElement) : document.documentElement;
-
-let pdfScale = 1;
-let pinchStartDist = 0;
-let pinchStartScale = 1;
-let lastTapTime = 0;
-let swipeStartX = 0;
-let swipeStartY = 0;
-
-function setPdfZoom(nextScale) {
-  pdfScale = Math.min(4, Math.max(1, nextScale));
-  if (pdfZoomBox) {
-    pdfZoomBox.style.transform = `scale(${pdfScale})`;
-  }
-  if (pdfStage) {
-    pdfStage.style.touchAction = pdfScale > 1 ? "pan-x pan-y" : "pan-y";
-  }
-}
-
-function getFingerDistance(touches) {
-  const dx = touches[0].clientX - touches[1].clientX;
-  const dy = touches[0].clientY - touches[1].clientY;
-  return Math.hypot(dx, dy);
-}
-
-if (fullscreenBtn) {
-  fullscreenBtn.addEventListener("click", async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await readerContainer.requestFullscreen();
-        fullscreenBtn.textContent = "Exit Fullscreen";
-      } else {
-        await document.exitFullscreen();
-        fullscreenBtn.textContent = "Fullscreen";
-      }
-    } catch (err) {
-      console.error("Fullscreen error:", err);
-    }
-  });
-}
-
-if (pdfStage) {
-  pdfStage.addEventListener("touchstart", (e) => {
-    if (e.touches.length === 2) {
-      pinchStartDist = getFingerDistance(e.touches);
-      pinchStartScale = pdfScale;
-    } else if (e.touches.length === 1) {
-      const now = Date.now();
-      if (now - lastTapTime < 300) {
-        e.preventDefault();
-        setPdfZoom(pdfScale > 1 ? 1 : 2);
-      }
-      lastTapTime = now;
-
-      if (pdfScale === 1) {
-        swipeStartX = e.touches[0].clientX;
-        swipeStartY = e.touches[0].clientY;
-      }
-    }
-  }, { passive: false });
-
-  pdfStage.addEventListener("touchmove", (e) => {
-    if (e.touches.length === 2 && pinchStartDist > 0) {
-      e.preventDefault();
-      const dist = getFingerDistance(e.touches);
-      setPdfZoom(pinchStartScale * (dist / pinchStartDist));
-    }
-  }, { passive: false });
-
-  pdfStage.addEventListener("touchend", (e) => {
-    if (e.touches.length < 2) {
-      pinchStartDist = 0;
-    }
-    if (pdfScale === 1 && e.changedTouches.length === 1) {
-      const dx = e.changedTouches[0].clientX - swipeStartX;
-      const dy = e.changedTouches[0].clientY - swipeStartY;
-      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        setPdfZoom(1);
-        if (dx < 0) {
-          if (typeof nextPage === "function") nextPage();
-        } else {
-          if (typeof prevPage === "function") prevPage();
-        }
-      }
-    }
-  }, { passive: true });
-}
-
       });
 
       const canvas=$("dpCanvas");
