@@ -968,7 +968,7 @@ return `<button class="back" onclick="go('mod',{y:0,m:0})">‹ Back</button><h1>
 <div class="warn">Draft written by AI. Check important facts against the references and your tutor before relying on them.</div>${videosHTML(V.id)}${mediaHTML(V.id)}${meLessonCard()}
 <h2>Learning objectives</h2><ul>${L.obj.map(o=>`<li>${o}</li>`).join("")}</ul>`+
 L.sec.map(x=>`<h2>${x[0]}</h2>`+x[1].map(p=>p[0]==="<"?p:`<p>${p}</p>`).join("")).join("")+
-`<h2>Important terminology</h2><dl>${L.terms.map(t=>`<dt>${t[0]}</dt><dd>${t[1]}</dd>`).join("")}</dl>
+`<h2Important terminology</h2><dl>${L.terms.map(t=>`<dt>${t[0]}</dt><dd>${t[1]}</dd>`).join("")}</dl>
 <h2>Common misconceptions</h2><ul>${L.mis.map(o=>`<li>${o}</li>`).join("")}</ul>
 <h2>Knowledge summary</h2><ul>${L.sum.map(o=>`<li>${o}</li>`).join("")}</ul>
 ${tutorHTML(V.id)}<h2>Examination questions</h2>`+L.q.map((q,i)=>`<div class="card"><h3>${i+1}. ${q[0]}</h3>${q[1].map((o,j)=>{let c="";if(a[i]!==undefined){if(j===q[2])c="ok";else if(j===a[i])c="no"}return `<button class="opt ${c}" onclick="pick('${V.id}',${i},${j})">${o}</button>`}).join("")}${a[i]!==undefined?`<div class="ex">${a[i]===q[2]?"Correct. ":"Not quite. "+((q[4]&&q[4][a[i]])||"")+" "}${q[3]}</div>`:""}</div>`).join("")+
@@ -987,4 +987,6 @@ const m={home:"home",uni:"uni",mod:"uni",lesson:"uni",notes:"notes",prog:"prog",
 document.getElementById("nav").innerHTML=[["home","🏛️","Home"],["uni","🎓","University"],["notes","📓","Notebook"],["prog","📊","Progress"],["wp","🎨","Style"]].map(b=>`<button class="${m===b[0]?"on":""}" onclick="go('${b[0]}')"><span>${b[1]}</span>${b[2]}</button>`).join("")}
 render();
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){addEventListener("load",()=>{try{navigator.serviceWorker.register("sw.js").catch(()=>{});navigator.serviceWorker.register("../Moving-Earth/sw.js",{scope:"../Moving-Earth/"}).catch(()=>{});try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}catch(e){}})}
-</script></body></html>
+</script>
+<script src="pdf-notes.js"></script>
+</body></html>
