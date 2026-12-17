@@ -6,7 +6,6 @@
      - a "PDF library" card at the bottom of the Home page
      - a PDF library page (add, open, rename, replace, remove)
      - a PDF viewer (next/previous page, jump to page, zoom)
-     - pinch-to-zoom, double-tap-to-zoom and fullscreen
      - a note box under every page + an "outdated page" mark
      - a list of all pages that have notes, and "copy my notes"
    Your notes are saved inside Deep Time's own data (D.pdf), so they are
@@ -15,7 +14,8 @@
    ===================================================================== */
 
 var PX_CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
-var PX = { id:null, doc:null, url:null, page:1, total:0, zoom:1, task:null, noteTimer:0, noteBusy:null, lastTimer:0, list:false };
+var PX = { id:null, doc:null, url:null, page:1, total:0, task:null, noteTimer:0, noteBusy:null, lastTimer:0, list:false,
+  pageObj:null, pw:1, ph:1, fs:1, w0:1, h0:1, vw:360, vh:500, s:1, tx:0, ty:0, q:1, rt:0, rtimer:0, chromeTimer:0, resizeTimer:0, full:false, cssFull:false };
 
 /* ---------- 1. where the PDF files are kept (inside this phone's browser storage) ---------- */
 function pxOpenDB(){
@@ -183,7 +183,7 @@ function pxRemove(id){
   delete pxData()[id]; save(); pxFillLibrary();
 }
 
-/* ---------- 6. the viewer page ---------- */
+/* ---------- 6. the viewer page (pinch zoom, double-tap zoom, fullscreen, like a PDF app) ---------- */
 function pxViewerHTML(){
   var e = pxData()[V.id];
   if (!e) return '<button class="back" onclick="go(\'pdf\')">‹ Library</button><p class="sub">This PDF is no longer in the library.</p>';
@@ -193,10 +193,15 @@ function pxViewerHTML(){
       '<button onclick="pxPrev()" aria-label="Previous page">◀</button>' +
       '<input id="pxpg" type="number" min="1" inputmode="numeric" onchange="pxJump(this.value)"><span id="pxtot">/ …</span>' +
       '<button onclick="pxNext()" aria-label="Next page">▶</button>' +
-      '<button onclick="pxZoom(-1)" aria-label="Zoom out">−</button><button onclick="pxZoom(0)" aria-label="Fit width">Fit</button><button onclick="pxZoom(1)" aria-label="Zoom in">＋</button>' +
-      '<button onclick="pxFull()" aria-label="Fullscreen">⛶</button>' +
+      '<button onclick="pxZoom(-1)" aria-label="Zoom out">−</button><button onclick="pxZoom(0)" aria-label="Fit page">Fit</button><button onclick="pxZoom(1)" aria-label="Zoom in">＋</button>' +
+      '<button onclick="pxFull()" aria-label="Fullscreen">⛶ Full</button>' +
     '</div>' +
-    '<div class="pxwrap" id="pxwrap"><canvas id="pxc"></canvas><div class="pxout" id="pxout" style="display:none">⚠ Outdated page · see my note</div><div class="pxstat" id="pxstat">Opening…</div></div>' +
+    '<div class="pxfs" id="pxfs"><div class="pxview" id="pxview"><div class="pxstage" id="pxstage"><canvas id="pxc"></canvas></div>' +
+      '<div class="pxout" id="pxout" style="display:none">⚠ Outdated page · see my note</div>' +
+      '<div class="pxstat" id="pxstat">Opening…</div>' +
+      '<div class="pxchrome" id="pxchrome"><div class="pxctop"><span id="pxcpg">1 / …</span><span><button onclick="pxNoteFromFull()">📝 Note</button><button onclick="pxFull()">✕ Close</button></span></div>' +
+      '<div class="pxhint">Pinch or double-tap to zoom · swipe or tap the edges to turn pages</div></div>' +
+    '</div></div>' +
     '<div class="card pxnote"><label for="pxnt">📝 My updated note for page <b id="pxnp">1</b></label>' +
       '<label class="pxck"><input type="checkbox" id="pxoc" onchange="pxOutdated(this.checked)"> ⚠ This page is outdated</label>' +
       '<textarea id="pxnt" rows="5" placeholder="Write what is new or different from this page…" oninput="pxNoteInput(this)" onblur="pxFlush()"></textarea>' +
@@ -208,7 +213,7 @@ function pxViewerHTML(){
 async function pxStartViewer(){
   var e = pxData()[V.id], stat = document.getElementById("pxstat");
   if (!e) return;
-  if (PX.id === V.id && PX.doc){ pxShowPage(PX.page, true); return; }   // already open: just redraw
+  if (PX.id === V.id && PX.doc){ pxGestures(); pxShowPage(PX.page, true); return; }   // already open: just redraw
   pxLeave(); PX.id = V.id;
   try {
     var lib = await pxLib();
@@ -224,7 +229,7 @@ async function pxStartViewer(){
     e.opened = Date.now(); save();
     var tot = document.getElementById("pxtot"); if (tot) tot.textContent = "/ " + PX.total;
     var inp = document.getElementById("pxpg"); if (inp) inp.max = PX.total;
-    pxSwipe();
+    pxGestures();
     pxShowPage(Math.max(1, Math.min(PX.total, e.last || 1)), true);
   } catch (err) {
     PX.id = null;
@@ -236,14 +241,64 @@ async function pxStartViewer(){
 function pxEntry(){ return PX.id ? pxData()[PX.id] : null; }
 function pxNoteOf(n){ var e = pxEntry(); return (e && e.notes && e.notes[n]) || { t:"", o:false }; }
 
+/* where the page sits in its window: size, zoom (s) and position (tx, ty) */
+function pxMeasure(){
+  var v = document.getElementById("pxview"); if (!v || !PX.pageObj) return false;
+  PX.vw = v.clientWidth || 360; PX.vh = v.clientHeight || 500;
+  var fit = PX.full ? Math.min(PX.vw / PX.pw, PX.vh / PX.ph) : (PX.vw - 2) / PX.pw;   // fullscreen: the whole page, centred
+  PX.fs = fit; PX.w0 = PX.pw * fit; PX.h0 = PX.ph * fit;
+  return true;
+}
+function pxClamp(){
+  var w = PX.w0 * PX.s, h = PX.h0 * PX.s;
+  PX.tx = w <= PX.vw ? (PX.vw - w) / 2 : Math.min(0, Math.max(PX.vw - w, PX.tx));
+  PX.ty = h <= PX.vh ? (PX.vh - h) / 2 : Math.min(0, Math.max(PX.vh - h, PX.ty));
+}
+function pxPlace(anim){
+  var st = document.getElementById("pxstage"); if (!st) return;
+  st.style.width = PX.w0 + "px"; st.style.height = PX.h0 + "px";
+  if (anim){ st.classList.add("pxanim"); setTimeout(function(){ st.classList.remove("pxanim"); }, 300); }
+  st.style.transform = "translate(" + PX.tx + "px," + PX.ty + "px) scale(" + PX.s + ")";
+}
+function pxResetView(){ PX.s = 1; PX.tx = 0; PX.ty = 0; pxClamp(); pxPlace(); }
+async function pxPaint(){                      // draw the page sharply for the current zoom
+  var cv = document.getElementById("pxc"), stat = document.getElementById("pxstat");
+  if (!PX.pageObj || !cv) return;
+  var my = ++PX.rt, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var area = PX.w0 * PX.h0 * dpr * dpr, qmax = Math.max(1, Math.sqrt(12e6 / Math.max(1, area)));   // keep the picture under about 12 megapixels
+  var q = Math.min(Math.ceil(Math.max(1, Math.min(PX.s, 6)) * 2) / 2, qmax);
+  PX.q = q;
+  try {
+    var vp = PX.pageObj.getViewport({ scale:PX.fs * dpr * q });
+    cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+    if (PX.task){ try { PX.task.cancel(); } catch (x) {} }
+    PX.task = PX.pageObj.render({ canvasContext:cv.getContext("2d"), viewport:vp });
+    await PX.task.promise;
+    if (my === PX.rt && stat) stat.textContent = "";
+  } catch (err) {
+    if (err && err.name === "RenderingCancelledException") return;
+    if (stat) stat.textContent = "Could not draw this page: " + ((err && err.message) || err);
+  }
+}
+function pxSoon(){                              // after a gesture: redraw sharper (or lighter) if needed
+  clearTimeout(PX.rtimer);
+  PX.rtimer = setTimeout(function(){ if (PX.pageObj && (PX.s > PX.q * 1.02 || PX.s < PX.q / 1.8)) pxPaint(); }, 250);
+}
+function pxRelayout(){                          // window size changed (fullscreen, turning the phone)
+  if (!PX.pageObj || !pxMeasure()) return;
+  pxResetView(); pxPaint();
+}
+
 async function pxShowPage(n, redraw){
   if (!PX.doc) return;
   n = Math.max(1, Math.min(PX.total, Math.round(+n) || 1));
-  if (n !== PX.page || redraw){ if (n !== PX.page) pxFlush(); }
+  if (n !== PX.page) pxFlush();
+  var changed = (n !== PX.page) || !PX.pageObj;
   PX.page = n;
   var e = pxEntry(); if (e){ e.last = n; clearTimeout(PX.lastTimer); PX.lastTimer = setTimeout(function(){ save(); }, 800); }
   var inp = document.getElementById("pxpg"); if (inp) inp.value = n;
   var np = document.getElementById("pxnp"); if (np) np.textContent = n;
+  var cp = document.getElementById("pxcpg"); if (cp) cp.textContent = n + " / " + PX.total;
   var note = pxNoteOf(n), nt = document.getElementById("pxnt"), oc = document.getElementById("pxoc"), out = document.getElementById("pxout"), ns = document.getElementById("pxns");
   if (nt) nt.value = note.t || "";
   if (oc) oc.checked = !!note.o;
@@ -254,77 +309,136 @@ async function pxShowPage(n, redraw){
   try {
     var page = await PX.doc.getPage(n);
     if (PX.page !== n) return;
-    var wrap = document.getElementById("pxwrap"), cv = document.getElementById("pxc");
-    if (!wrap || !cv) return;
-    var vp1 = page.getViewport({ scale:1 });
-    var fit = Math.max(120, wrap.clientWidth - 2) / vp1.width, css = fit * PX.zoom;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var vp = page.getViewport({ scale:css * dpr });
-    cv.style.transform = "";
-    cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
-    cv.style.width = Math.floor(vp.width / dpr) + "px"; cv.style.height = Math.floor(vp.height / dpr) + "px";
-    if (PX.task){ try { PX.task.cancel(); } catch (x) {} }
-    PX.task = page.render({ canvasContext:cv.getContext("2d"), viewport:vp });
-    await PX.task.promise;
-    if (stat) stat.textContent = "";
+    PX.pageObj = page;
+    var vp1 = page.getViewport({ scale:1 }); PX.pw = vp1.width; PX.ph = vp1.height;
+    if (!pxMeasure()) return;
+    if (changed || redraw){ pxResetView(); }
+    await pxPaint();
   } catch (err) {
-    if (err && err.name === "RenderingCancelledException") return;
-    if (stat) stat.textContent = "Could not draw this page: " + ((err && err.message) || err);
+    if (stat) stat.textContent = "Could not load this page: " + ((err && err.message) || err);
   }
 }
 function pxPrev(){ pxShowPage(PX.page - 1); }
 function pxNext(){ pxShowPage(PX.page + 1); }
 function pxJump(v){ pxShowPage(v); }
-function pxZoom(d){ PX.zoom = d === 0 ? 1 : Math.max(1, Math.min(4, PX.zoom + d * 0.5)); pxShowPage(PX.page, true); }
 
-/* ---------- fullscreen ---------- */
+/* zoom buttons (and double tap) zoom around a point of the window */
+function pxZoomAt(s1, x, y, anim){
+  s1 = Math.max(1, Math.min(6, s1));
+  var cx = (x - PX.tx) / PX.s, cy = (y - PX.ty) / PX.s;     // the spot of the page under that point
+  PX.s = s1; PX.tx = x - cx * s1; PX.ty = y - cy * s1;
+  pxClamp(); pxPlace(anim); pxSoon();
+}
+function pxZoom(d){
+  if (!PX.pageObj) return;
+  if (d === 0){ PX.s = 1; PX.tx = 0; PX.ty = 0; pxClamp(); pxPlace(true); pxSoon(); return; }
+  pxZoomAt(PX.s * (d > 0 ? 1.5 : 1 / 1.5), PX.vw / 2, PX.vh / 2, true);
+}
+function pxDoubleTap(x, y){ pxZoomAt(PX.s < 1.3 ? 2.5 : 1, x, y, true); }
+
+/* fingers: pinch to zoom, drag to move, swipe to turn the page, double tap to zoom, tap the edges in fullscreen */
+function pxChrome(on){
+  var c = document.getElementById("pxchrome"); if (!c) return;
+  clearTimeout(PX.chromeTimer);
+  if (on){ c.classList.add("show"); PX.chromeTimer = setTimeout(function(){ c.classList.remove("show"); }, 3200); }
+  else c.classList.remove("show");
+}
+function pxSingleTap(x){
+  if (!PX.full) return;
+  if (PX.s <= 1.02 && x < PX.vw * 0.18){ pxPrev(); return; }
+  if (PX.s <= 1.02 && x > PX.vw * 0.82){ pxNext(); return; }
+  var c = document.getElementById("pxchrome"); pxChrome(!(c && c.classList.contains("show")));
+}
+function pxGestures(){
+  var v = document.getElementById("pxview"); if (!v || v._px) return; v._px = 1;
+  var P = {}, g = null, ps = false, lastTap = 0, lastX = 0, lastY = 0, tapTimer = 0;   // ps: a pinch happened since the first finger touched
+  function rel(e){ var r = v.getBoundingClientRect(); return { x:e.clientX - r.left, y:e.clientY - r.top }; }
+  function ids(){ return Object.keys(P); }
+  function begin(){
+    var k = ids(); g = { n:k.length, s0:PX.s, tx0:PX.tx, ty0:PX.ty, pinched:false };
+    if (k.length >= 2){
+      var a = P[k[0]], b = P[k[1]];
+      g.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; g.m0 = { x:(a.x + b.x) / 2, y:(a.y + b.y) / 2 };
+      g.c = { x:(g.m0.x - PX.tx) / PX.s, y:(g.m0.y - PX.ty) / PX.s };
+    } else if (k.length === 1){ g.a0 = { x:P[k[0]].x, y:P[k[0]].y }; }
+  }
+  v.addEventListener("pointerdown", function(e){
+    if (!PX.pageObj) return;
+    try { v.setPointerCapture(e.pointerId); } catch (x) {}
+    var p = rel(e); P[e.pointerId] = { x:p.x, y:p.y, sx:p.x, sy:p.y, t:Date.now() };
+    begin();
+  });
+  v.addEventListener("pointermove", function(e){
+    var q = P[e.pointerId]; if (!q || !g) return;
+    var p = rel(e); q.x = p.x; q.y = p.y;
+    var k = ids();
+    if (k.length >= 2 && g.d0){
+      var a = P[k[0]], b = P[k[1]], d = Math.hypot(a.x - b.x, a.y - b.y) || 1, m = { x:(a.x + b.x) / 2, y:(a.y + b.y) / 2 };
+      g.pinched = true; ps = true;
+      PX.s = Math.max(1, Math.min(6, g.s0 * d / g.d0));
+      PX.tx = m.x - g.c.x * PX.s; PX.ty = m.y - g.c.y * PX.s;
+      pxClamp(); pxPlace();
+    } else if (k.length === 1 && g.a0){
+      PX.tx = g.tx0 + (q.x - g.a0.x); PX.ty = g.ty0 + (q.y - g.a0.y);
+      pxClamp(); pxPlace();
+    }
+  });
+  function up(e){
+    var q = P[e.pointerId]; delete P[e.pointerId];
+    if (!q) return;
+    var left = ids().length;
+    if (ps){ if (left === 0){ ps = false; g = null; pxSoon(); } else begin(); return; }   // after a pinch, lifting a finger is never a tap or a swipe
+    if (left > 0){ begin(); return; }
+    var dx = q.x - q.sx, dy = q.y - q.sy, dt = Date.now() - q.t, moved = Math.hypot(dx, dy);
+    g = null;
+    if (e.type === "pointercancel"){ pxSoon(); return; }
+    if (moved < 10 && dt < 350){
+      var now = Date.now();
+      if (now - lastTap < 320 && Math.hypot(q.x - lastX, q.y - lastY) < 40){ clearTimeout(tapTimer); lastTap = 0; pxDoubleTap(q.x, q.y); }
+      else { lastTap = now; lastX = q.x; lastY = q.y; clearTimeout(tapTimer); tapTimer = setTimeout(function(){ pxSingleTap(lastX); }, 320); }
+    } else if (PX.s <= 1.02 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 700){
+      if (dx < 0) pxNext(); else pxPrev();
+    } else pxSoon();
+  }
+  v.addEventListener("pointerup", up);
+  v.addEventListener("pointercancel", up);
+  v.addEventListener("wheel", function(e){
+    if (!PX.pageObj) return;
+    e.preventDefault();
+    var p = rel(e);
+    if (e.ctrlKey) pxZoomAt(PX.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y, false);
+    else { PX.ty -= e.deltaY; pxClamp(); pxPlace(); pxSoon(); }
+  }, { passive:false });
+}
+
+/* fullscreen: the page centred on the whole screen */
+function pxSetFull(on, css){
+  var el = document.getElementById("pxfs"); if (!el) return;
+  PX.full = on; PX.cssFull = !!(on && css);
+  if (on) el.classList.add("pxfull"); else el.classList.remove("pxfull");
+  if (on && css) el.classList.add("pxcss"); else el.classList.remove("pxcss");
+  if (on){ try { window.scrollTo(0, 0); } catch (e) {} pxChrome(true); } else pxChrome(false);
+  setTimeout(pxRelayout, 90);
+}
 function pxFull(){
-  var w = document.getElementById("pxwrap"); if (!w) return;
-  var d = document;
-  var isFs = d.fullscreenElement || d.webkitFullscreenElement;
-  try {
-    if (!isFs){
-      var el = w;
-      (el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen).call(el);
-    } else {
-      (d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen).call(d);
-    }
-  } catch (e) { toast && toast("Fullscreen is not available in this browser."); }
+  var el = document.getElementById("pxfs"); if (!el) return;
+  if (PX.full){
+    if (document.fullscreenElement){ try { document.exitFullscreen(); } catch (e) {} }
+    pxSetFull(false); return;
+  }
+  if (el.requestFullscreen){
+    var r = el.requestFullscreen();
+    if (r && r.then) r.then(function(){ pxSetFull(true); }, function(){ pxSetFull(true, true); }); else pxSetFull(true);
+  } else pxSetFull(true, true);
 }
-
-/* ---------- gestures: swipe page, pinch zoom, double-tap zoom ---------- */
-function pxSwipe(){
-  var w = document.getElementById("pxwrap"); if (!w || w._px) return; w._px = 1;
-  var x0 = 0, y0 = 0, pinch0 = 0, zoom0 = 1, zNow = 1, lastTap = 0;
-  function d2(t){ var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY; return Math.sqrt(dx * dx + dy * dy); }
-  w.addEventListener("touchstart", function(e){
-    if (e.touches.length === 2){ pinch0 = d2(e.touches); zoom0 = PX.zoom; zNow = PX.zoom; }
-    else if (e.touches.length === 1){ x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }
-  }, { passive:true });
-  w.addEventListener("touchmove", function(e){
-    if (e.touches.length === 2 && pinch0){
-      zNow = Math.max(1, Math.min(4, zoom0 * d2(e.touches) / pinch0));
-      var cv = document.getElementById("pxc");
-      if (cv){ cv.style.transform = "scale(" + (zNow / PX.zoom) + ")"; cv.style.transformOrigin = "center center"; }
-    }
-  }, { passive:true });
-  w.addEventListener("touchend", function(e){
-    if (pinch0 && e.touches.length === 0){
-      pinch0 = 0;
-      if (Math.abs(zNow - PX.zoom) > 0.05){ PX.zoom = zNow; pxShowPage(PX.page, true); }
-      return;
-    }
-    if (e.changedTouches.length === 1 && e.touches.length === 0 && !pinch0){
-      var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0, now = Date.now();
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12){
-        if (now - lastTap < 300){ PX.zoom = PX.zoom > 1 ? 1 : 2; pxShowPage(PX.page, true); lastTap = 0; }
-        else { lastTap = now; }
-        return;
-      }
-      if (PX.zoom <= 1 && Math.abs(dx) > 70 && Math.abs(dy) < 50){ if (dx < 0) pxNext(); else pxPrev(); }
-    }
-  }, { passive:true });
+function pxNoteFromFull(){
+  if (PX.full) pxFull();
+  setTimeout(function(){ var t = document.getElementById("pxnt"); if (t){ try { t.scrollIntoView({ block:"center" }); t.focus(); } catch (e) {} } }, 350);
 }
+document.addEventListener("fullscreenchange", function(){
+  if (!document.fullscreenElement && PX.full && !PX.cssFull){ PX.full = false; var el = document.getElementById("pxfs"); if (el) el.classList.remove("pxfull"); pxChrome(false); setTimeout(pxRelayout, 90); }
+});
+window.addEventListener("resize", function(){ clearTimeout(PX.resizeTimer); PX.resizeTimer = setTimeout(pxRelayout, 200); });
 
 /* ---------- 7. my note on a page ---------- */
 function pxNoteInput(el){
@@ -388,7 +502,9 @@ function pxLeave(){
   if (PX.task){ try { PX.task.cancel(); } catch (e) {} PX.task = null; }
   if (PX.doc){ try { PX.doc.destroy(); } catch (e) {} PX.doc = null; }
   if (PX.url){ try { URL.revokeObjectURL(PX.url); } catch (e) {} PX.url = null; }
-  PX.id = null; PX.list = false; PX.zoom = 1; PX.page = 1; PX.total = 0;
+  if (PX.full){ if (document.fullscreenElement){ try { document.exitFullscreen(); } catch (e) {} } PX.full = false; PX.cssFull = false; }
+  clearTimeout(PX.rtimer); clearTimeout(PX.chromeTimer);
+  PX.id = null; PX.list = false; PX.s = 1; PX.tx = 0; PX.ty = 0; PX.page = 1; PX.total = 0; PX.pageObj = null;
 }
 window.addEventListener("pagehide", function(){ try { pxFlush(); } catch (e) {} });
 
@@ -398,15 +514,25 @@ window.addEventListener("pagehide", function(){ try { pxFlush(); } catch (e) {} 
   st.textContent =
     ".pxtitle{font-weight:700;font-size:16px;margin:6px 0 8px}" +
     ".pxbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}" +
-    ".pxbar button{min-width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card,#2a2724);color:var(--tx);font-size:15px;font-weight:600}" +
+    ".pxbar button{min-width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--card,#2a2724);color:var(--tx);font-size:15px;font-weight:600;padding:0 9px}" +
     ".pxbar input{width:62px;height:42px;text-align:center;border-radius:12px;border:1px solid var(--line);background:var(--card,#2a2724);color:var(--tx);font-size:15px}" +
     ".pxbar span{color:var(--mu);font-size:14px}" +
-    ".pxwrap{position:relative;overflow:auto;max-height:78vh;background:#1b1a19;border-radius:10px;border:1px solid var(--line);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}" +
-    ".pxwrap canvas{display:block;background:#fff;margin:0 auto}" +
-    ".pxwrap:fullscreen{max-height:100vh;height:100vh;border-radius:0;border:0}" +
-    ".pxwrap:-webkit-full-screen{max-height:100vh;height:100vh;border-radius:0;border:0}" +
-    ".pxout{position:absolute;left:8px;top:8px;background:#b3261e;color:#fff;font:700 12px system-ui,sans-serif;padding:4px 10px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.5)}" +
-    ".pxstat{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#ddd;font:13px system-ui,sans-serif;pointer-events:none}" +
+    ".pxfs{position:relative;background:#1b1a19;border-radius:10px;border:1px solid var(--line);overflow:hidden}" +
+    ".pxview{position:relative;height:70vh;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}" +
+    ".pxstage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.6)}" +
+    ".pxstage.pxanim{transition:transform .26s ease-out}" +
+    ".pxstage canvas{display:block;width:100%;height:100%}" +
+    ".pxfs.pxfull,.pxfs.pxcss{border:0;border-radius:0;background:#000}" +
+    ".pxfs.pxcss{position:fixed;left:0;top:0;right:0;bottom:0;z-index:90}" +
+    ".pxfs.pxfull .pxview,.pxfs.pxcss .pxview{height:100vh;width:100vw}" +
+    ".pxout{position:absolute;left:8px;top:8px;z-index:3;background:#b3261e;color:#fff;font:700 12px system-ui,sans-serif;padding:4px 10px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none}" +
+    ".pxfull .pxout{top:calc(env(safe-area-inset-top,0px) + 56px)}" +
+    ".pxstat{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:#ddd;font:13px system-ui,sans-serif;pointer-events:none;z-index:3}" +
+    ".pxchrome{display:none;position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;opacity:0;transition:opacity .2s;z-index:4}" +
+    ".pxfull .pxchrome,.pxcss .pxchrome{display:block}.pxchrome.show{opacity:1}" +
+    ".pxctop{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 22px;background:linear-gradient(rgba(0,0,0,.75),transparent);color:#fff;font:600 15px system-ui,sans-serif}" +
+    ".pxctop button{pointer-events:auto;height:40px;border-radius:20px;border:0;background:rgba(255,255,255,.2);color:#fff;font:600 14px system-ui,sans-serif;padding:0 14px;margin-left:6px}" +
+    ".pxhint{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);text-align:center;color:#ddd;font:12px system-ui,sans-serif;text-shadow:0 1px 3px #000}" +
     ".pxnote{margin-top:10px}.pxnote label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}" +
     ".pxnote .pxck{font-weight:600;margin:4px 0 8px}.pxnote .pxck input{width:auto;margin-right:6px}" +
     ".pxnote textarea{width:100%;min-height:110px;border-radius:10px;border:1px solid var(--line);background:#14110f;color:var(--tx);padding:9px;font:14px/1.45 system-ui,sans-serif;resize:vertical}" +
