@@ -590,3 +590,16 @@ window.addEventListener("pagehide", function(){ try { pxFlush(); } catch (e) {} 
     ".pxflag{color:#ff8a80;font-size:12px;font-weight:700}";
   document.head.appendChild(st);
 })();
+
+/* ---------- 10. show the PDF card every time ----------
+   The app draws its first page the moment it starts, which is just BEFORE this file has loaded.
+   So that first Home page has no PDF card. Here we draw Home once more as soon as this file is ready. */
+function pxEnsureCard(){
+  try {
+    var a = document.getElementById("app");
+    if (V && V.t === "home" && a && a.innerHTML.indexOf("PDF library") < 0) render();
+  } catch (e) {}
+}
+pxEnsureCard();
+window.addEventListener("load", pxEnsureCard);
+setTimeout(pxEnsureCard, 600);
